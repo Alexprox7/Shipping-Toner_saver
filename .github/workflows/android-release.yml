@@ -27,9 +27,9 @@ jobs:
   android:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -107,5 +107,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "out/${{ steps.out.outputs.apk }}" out/SHA256SUMS.txt \
-            --title "Toner Saver ${{ steps.ver.outputs.version }}" --notes-file out/NOTES.md
+          files=("out/${{ steps.out.outputs.apk }}" out/SHA256SUMS.txt)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # release created by hand from the GitHub UI: attach the files and the notes
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file out/NOTES.md
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" \
+              --title "Toner Saver ${{ steps.ver.outputs.version }}" --notes-file out/NOTES.md
+          fi
