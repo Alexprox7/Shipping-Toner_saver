@@ -1,7 +1,10 @@
-5f2cc155b84a2efc00ac46fc8449c39cb9ae063dad17538a87fa8c7bca98bbb3  TonerSaver-1.1.apk
+d3e34e2a7faaaf035baa271f42b13db2eef1a76974dda2a8f5c9c92c4970db3e  TonerSaver-1.1.apk
 
-# Toner Saver 1.1 (versionCode 2)
-# Source commit:        aeebff20df9943e13d4afad04214adeecd4bf583
+# Toner Saver 1.1 (versionCode 2) - same file as the GitHub release v1.1
+# https://github.com/Alexprox7/Shipping-Toner_saver/releases/tag/v1.1
+# Built by GitHub Actions (android-release.yml, tag v1.1), JDK 17 Temurin
+# Source commit:        a59b363e887e315854566061b54c0a90f8a11eff
 # Signing cert SHA-256: 43fa65301fa17c9d4b4f9a91ddc60448b8c86fbf5775b95bc09d784728607636
-# Toolchain:            OpenJDK 21, Android Gradle Plugin 8.7.3, Gradle 8.14.3, build-tools 35.0.0
-# Check: sha256sum -c dist/SHA256SUMS.txt   |   tools/verify-apk.sh dist/TonerSaver-1.1.apk
+# Check: sha256sum -c dist/SHA256SUMS.txt
+#        gh attestation verify dist/TonerSaver-1.1.apk --repo Alexprox7/Shipping-Toner_saver
+#        tools/verify-apk.sh dist/TonerSaver-1.1.apk
