@@ -3,243 +3,77 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>InPost Label Printer</title>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,sans-serif;background:#fff;color:#111;padding:1rem}
-.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:1rem}
-.toolbar button{padding:6px 14px;font-size:13px;font-weight:500;border:0.5px solid #ccc;border-radius:8px;background:#fff;color:#111;cursor:pointer}
-.toolbar button:hover{background:#f5f5f5}
-.toolbar button.primary{background:#1a1a1a;color:#fff;border-color:#1a1a1a}
-.toolbar button.primary:hover{background:#333}
-.toolbar label{padding:6px 14px;font-size:13px;font-weight:500;border:0.5px solid #ccc;border-radius:8px;background:#f5f5f5;color:#111;cursor:pointer}
-.toolbar label:hover{background:#eee}
-.lang-selector{margin-left:auto;display:flex;gap:4px}
-.lang-btn{padding:4px 10px;font-size:12px;border:0.5px solid #ccc;border-radius:8px;background:transparent;cursor:pointer;color:#888}
-.lang-btn.active{background:#dbeafe;color:#1d4ed8;border-color:#93c5fd}
-#drop-zone{border:1.5px dashed #ccc;border-radius:12px;padding:3rem;text-align:center;color:#888;font-size:14px;cursor:pointer;transition:background .15s}
-#drop-zone:hover,#drop-zone.drag-over{background:#f9f9f9}
-#canvas-wrap{position:relative;display:inline-block;border:0.5px solid #e5e5e5;border-radius:8px;overflow:hidden;max-width:100%;margin-top:1rem}
-#pdf-canvas{display:block;max-width:100%;height:auto}
-.overlay-block{position:absolute;background:white;cursor:move;border:2px dashed #e2622080;transition:border-color .15s}
-.overlay-block:hover{border-color:#e26220}
-.overlay-block.editing{border-color:#e26220;border-style:solid}
-.resize-handle{position:absolute;width:14px;height:14px;background:#e26220;border-radius:3px;right:0;bottom:0;cursor:se-resize;display:flex;align-items:center;justify-content:center}
-.resize-handle::after{content:'';display:block;width:8px;height:8px;border-right:2px solid white;border-bottom:2px solid white}
-.overlay-block .del-btn{position:absolute;top:4px;right:4px;width:20px;height:20px;background:#e26220;border:none;border-radius:4px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:11px;color:white;font-weight:700;opacity:0;transition:opacity .15s}
-.overlay-block:hover .del-btn{opacity:1}
-#info-bar{font-size:12px;color:#888;margin-top:0.5rem;min-height:18px}
-#overlay-list{margin-top:1rem}
-.overlay-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border:0.5px solid #e5e5e5;border-radius:8px;margin-bottom:4px;font-size:13px;background:#fff}
-.overlay-item span{flex:1;color:#888}
-.overlay-item button{font-size:11px;padding:2px 8px;border:0.5px solid #ccc;border-radius:4px;background:transparent;cursor:pointer;color:#888}
-.section-title{font-size:12px;font-weight:500;color:#888;margin:1rem 0 0.5rem;text-transform:uppercase;letter-spacing:.04em}
-@media print{
-  .toolbar,#drop-zone,#info-bar,#overlay-list{display:none!important}
-  #canvas-wrap{border:none!important;margin:0!important;box-shadow:none!important}
-  .overlay-block{border:none!important;cursor:default!important}
-  .del-btn,.resize-handle{display:none!important}
-  .overlay-block{background:white!important}
-}
-</style>
+<title>Toner Saver – Etichette di spedizione</title>
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <div id="app">
-  <div class="toolbar">
-    <label id="upload-label">
-      <span id="lbl-upload">Carica PDF</span>
-      <input type="file" accept="application/pdf" id="file-input" style="display:none">
-    </label>
-    <button id="btn-add" style="display:none"><span id="lbl-add">+ Aggiungi zona bianca</span></button>
-    <button id="btn-preset" style="display:none"><span id="lbl-preset">Preset InPost/Vinted</span></button>
-    <button id="btn-print" class="primary" style="display:none"><span id="lbl-print">Stampa</span></button>
+  <header class="topbar">
+    <h1 id="t-title">Toner Saver</h1>
     <div class="lang-selector">
-      <button class="lang-btn active" onclick="setLang('it')">IT</button>
-      <button class="lang-btn" onclick="setLang('en')">EN</button>
+      <button class="lang-btn" data-lang="it">IT</button>
+      <button class="lang-btn" data-lang="en">EN</button>
+    </div>
+  </header>
+
+  <div class="toolbar" id="toolbar" hidden>
+    <label class="btn">
+      <span data-t="upload">Carica PDF</span>
+      <input type="file" accept="application/pdf,.pdf" id="file-input" hidden>
+    </label>
+    <button class="btn" id="btn-detect" data-t="detect">Rileva etichetta</button>
+    <button class="btn" id="btn-add-keep" data-t="addKeep">+ Area da tenere</button>
+    <button class="btn" id="btn-add-white" data-t="addWhite">+ Zona bianca</button>
+    <button class="btn" id="btn-preset" data-t="preset">Preset InPost/Vinted</button>
+    <label class="toggle"><input type="checkbox" id="chk-preview"> <span data-t="preview">Anteprima di stampa</span></label>
+    <span class="spacer"></span>
+    <button class="btn" id="btn-download" data-t="download">Scarica PDF</button>
+    <button class="btn primary" id="btn-print" data-t="print">Stampa</button>
+  </div>
+
+  <div id="drop-zone" tabindex="0" role="button">
+    <div class="dz-icon" aria-hidden="true">📄</div>
+    <p class="dz-main" data-t="drop">Trascina qui il PDF dell'etichetta</p>
+    <p class="dz-sub" data-t="drop2">oppure tocca per selezionarlo</p>
+    <input type="file" accept="application/pdf,.pdf" id="file-input-dz" hidden>
+  </div>
+
+  <div id="status" class="status" aria-live="polite"></div>
+
+  <div id="pager" class="pager" hidden>
+    <button class="btn small" id="pg-prev" aria-label="prev">‹</button>
+    <span id="pg-label"></span>
+    <button class="btn small" id="pg-next" aria-label="next">›</button>
+    <label class="toggle"><input type="checkbox" id="pg-include"> <span data-t="includePage">Includi questa pagina</span></label>
+  </div>
+
+  <div id="stage-wrap" hidden>
+    <div id="stage">
+      <canvas id="pdf-canvas"></canvas>
+      <svg id="mask" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <mask id="keep-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1" height="1">
+            <rect x="0" y="0" width="1" height="1" fill="#fff"/>
+            <g id="mask-holes"></g>
+          </mask>
+        </defs>
+        <rect id="mask-fill" x="0" y="0" width="1" height="1" fill="#fff" mask="url(#keep-mask)"/>
+        <g id="white-rects"></g>
+        <g id="debug-layer"></g>
+      </svg>
+      <div id="zones"></div>
     </div>
   </div>
 
-  <div id="drop-zone">
-    <div style="font-size:2rem;margin-bottom:12px">📄</div>
-    <p id="lbl-drop" style="font-weight:500;color:#111">Trascina qui il tuo PDF InPost</p>
-    <p id="lbl-drop2" style="margin-top:4px;font-size:13px">oppure clicca "Carica PDF" per selezionarlo</p>
-  </div>
-
-  <div id="canvas-wrap" style="display:none">
-    <canvas id="pdf-canvas"></canvas>
-  </div>
-  <div id="info-bar"></div>
-  <div id="overlay-list"></div>
+  <p id="hint" class="hint" hidden data-t="hint"></p>
 </div>
 
+<div id="print-note" class="print-note" data-t="printNote">Usa il pulsante “Stampa” dell'app: stampa il PDF originale in qualità piena.</div>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script>
-const T = {
-  it:{upload:'Carica PDF',add:'+ Aggiungi zona bianca',preset:'Preset InPost/Vinted',print:'Stampa',drop:'Trascina qui il tuo PDF InPost',drop2:'oppure clicca "Carica PDF" per selezionarlo',info:'Trascina o ridimensiona i blocchi bianchi. Clicca × per eliminarli.',overlays:'Zone di copertura',noOverlays:'Nessuna zona aggiunta',block:'Blocco',delete:'Elimina'},
-  en:{upload:'Load PDF',add:'+ Add white zone',preset:'InPost/Vinted Preset',print:'Print',drop:'Drop your InPost PDF here',drop2:'or click "Load PDF" to select it',info:'Drag or resize white blocks. Click × to remove them.',overlays:'Cover zones',noOverlays:'No zones added',block:'Block',delete:'Delete'}
-};
-let lang='it', pdfDoc=null, pageRendered=null, overlays=[], dragState=null, scale=1;
-
-function txt(key){return T[lang][key]||key}
-function setLang(l){
-  lang=l;
-  document.querySelectorAll('.lang-btn').forEach(b=>b.classList.toggle('active',b.textContent===l.toUpperCase()));
-  document.getElementById('lbl-upload').textContent=txt('upload');
-  document.getElementById('lbl-add').textContent=txt('add');
-  document.getElementById('lbl-preset').textContent=txt('preset');
-  document.getElementById('lbl-print').textContent=txt('print');
-  document.getElementById('lbl-drop').textContent=txt('drop');
-  document.getElementById('lbl-drop2').textContent=txt('drop2');
-  if(pageRendered) document.getElementById('info-bar').textContent=txt('info');
-  renderList();
-}
-
-window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-
-async function loadPDF(file){
-  const ab=await file.arrayBuffer();
-  pdfDoc=await pdfjsLib.getDocument({data:ab}).promise;
-  await renderPage(1);
-  document.getElementById('btn-add').style.display='';
-  document.getElementById('btn-preset').style.display='';
-  document.getElementById('btn-print').style.display='';
-  document.getElementById('drop-zone').style.display='none';
-  document.getElementById('canvas-wrap').style.display='inline-block';
-  document.getElementById('info-bar').textContent=txt('info');
-}
-
-async function renderPage(n){
-  const page=await pdfDoc.getPage(n);
-  const wrap=document.getElementById('canvas-wrap');
-  const maxW=Math.min(wrap.parentElement.clientWidth-32,640);
-  const vp0=page.getViewport({scale:1});
-  scale=maxW/vp0.width;
-  const vp=page.getViewport({scale});
-  const canvas=document.getElementById('pdf-canvas');
-  const ctx=canvas.getContext('2d');
-  canvas.width=vp.width;
-  canvas.height=vp.height;
-  await page.render({canvasContext:ctx,viewport:vp}).promise;
-  pageRendered=true;
-  renderOverlays();
-}
-
-function pct2px(block){
-  const canvas=document.getElementById('pdf-canvas');
-  return{
-    left:block.x*canvas.width/100,
-    top:block.y*canvas.height/100,
-    width:block.w*canvas.width/100,
-    height:block.h*canvas.height/100
-  };
-}
-function px2pct(left,top,width,height){
-  const canvas=document.getElementById('pdf-canvas');
-  return{
-    x:left*100/canvas.width,
-    y:top*100/canvas.height,
-    w:width*100/canvas.width,
-    h:height*100/canvas.height
-  };
-}
-
-function renderOverlays(){
-  const wrap=document.getElementById('canvas-wrap');
-  wrap.querySelectorAll('.overlay-block').forEach(e=>e.remove());
-  overlays.forEach((b,i)=>{
-    const px=pct2px(b);
-    const el=document.createElement('div');
-    el.className='overlay-block';
-    el.style.left=px.left+'px';
-    el.style.top=px.top+'px';
-    el.style.width=px.width+'px';
-    el.style.height=px.height+'px';
-    const del=document.createElement('button');
-    del.className='del-btn';del.textContent='×';
-    del.addEventListener('click',e=>{e.stopPropagation();overlays.splice(i,1);renderOverlays();renderList();});
-    const rh=document.createElement('div');
-    rh.className='resize-handle';
-    el.appendChild(del);el.appendChild(rh);
-    attachDrag(el,i,rh);
-    wrap.appendChild(el);
-  });
-  renderList();
-}
-
-function attachDrag(el,idx,rh){
-  el.addEventListener('mousedown',e=>{
-    if(e.target===rh||e.target===el.querySelector('.del-btn'))return;
-    e.preventDefault();
-    const px=pct2px(overlays[idx]);
-    dragState={type:'move',idx,startX:e.clientX,startY:e.clientY,origLeft:px.left,origTop:px.top};
-  });
-  rh.addEventListener('mousedown',e=>{
-    e.preventDefault();e.stopPropagation();
-    const px=pct2px(overlays[idx]);
-    dragState={type:'resize',idx,startX:e.clientX,startY:e.clientY,origW:px.width,origH:px.height};
-  });
-}
-
-document.addEventListener('mousemove',e=>{
-  if(!dragState)return;
-  const canvas=document.getElementById('pdf-canvas');
-  const dx=e.clientX-dragState.startX, dy=e.clientY-dragState.startY;
-  if(dragState.type==='move'){
-    const newL=Math.max(0,Math.min(dragState.origLeft+dx,canvas.width-10));
-    const newT=Math.max(0,Math.min(dragState.origTop+dy,canvas.height-10));
-    const p=px2pct(newL,newT,pct2px(overlays[dragState.idx]).width,pct2px(overlays[dragState.idx]).height);
-    overlays[dragState.idx].x=p.x;overlays[dragState.idx].y=p.y;
-  } else {
-    const newW=Math.max(10,dragState.origW+dx);
-    const newH=Math.max(10,dragState.origH+dy);
-    const p=px2pct(pct2px(overlays[dragState.idx]).left,pct2px(overlays[dragState.idx]).top,newW,newH);
-    overlays[dragState.idx].w=p.w;overlays[dragState.idx].h=p.h;
-  }
-  renderOverlays();
-});
-document.addEventListener('mouseup',()=>{dragState=null;});
-
-function renderList(){
-  const el=document.getElementById('overlay-list');
-  if(!pageRendered){el.innerHTML='';return;}
-  if(overlays.length===0){
-    el.innerHTML=`<p class="section-title">${txt('overlays')}</p><p style="font-size:13px;color:#888">${txt('noOverlays')}</p>`;
-    return;
-  }
-  el.innerHTML=`<p class="section-title">${txt('overlays')}</p>`+
-    overlays.map((b,i)=>`
-      <div class="overlay-item">
-        <span>${txt('block')} ${i+1} — x:${Math.round(b.x)}% y:${Math.round(b.y)}% w:${Math.round(b.w)}% h:${Math.round(b.h)}%</span>
-        <button onclick="overlays.splice(${i},1);renderOverlays();">${txt('delete')}</button>
-      </div>`).join('');
-}
-
-document.getElementById('file-input').addEventListener('change',e=>{
-  if(e.target.files[0])loadPDF(e.target.files[0]);
-});
-
-const dz=document.getElementById('drop-zone');
-dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag-over');});
-dz.addEventListener('dragleave',()=>dz.classList.remove('drag-over'));
-dz.addEventListener('drop',e=>{
-  e.preventDefault();dz.classList.remove('drag-over');
-  if(e.dataTransfer.files[0])loadPDF(e.dataTransfer.files[0]);
-});
-dz.addEventListener('click',()=>document.getElementById('file-input').click());
-
-document.getElementById('btn-add').addEventListener('click',()=>{
-  overlays.push({x:5,y:5,w:90,h:30});
-  renderOverlays();
-});
-
-document.getElementById('btn-preset').addEventListener('click',()=>{
-  overlays=[{x:0,y:0,w:100,h:57}];
-  renderOverlays();
-});
-
-document.getElementById('btn-print').addEventListener('click',()=>window.print());
-
-window.addEventListener('resize',()=>{if(pdfDoc&&pageRendered)renderPage(1);});
-</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="js/detect.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
