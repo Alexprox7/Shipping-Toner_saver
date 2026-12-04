@@ -21,7 +21,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fo
 .lang-btn.active { background: #e3edff; color: #1747a6; border-color: #a9c4f5; }
 
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
-.btn[hidden], .toolbar[hidden], .pager[hidden], #stage-wrap[hidden], .hint[hidden] { display: none; }
+.btn[hidden], .eco[hidden], .toolbar[hidden], .pager[hidden], #stage-wrap[hidden], .hint[hidden] { display: none; }
 .spacer { flex: 1; }
 .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; font: inherit; font-size: 13px; font-weight: 550; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; user-select: none; min-height: 34px; }
 .btn:hover { background: #f0f0ec; }
@@ -37,8 +37,20 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fo
 .dz-main { font-weight: 600; color: var(--text); }
 .dz-sub { margin-top: 4px; font-size: 13px; }
 
+.eco { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 12px; margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.eco-smart { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; user-select: none; color: var(--muted); }
+.eco-smart input { width: 16px; height: 16px; accent-color: var(--keep); }
+.eco-smart .leaf { width: 18px; height: 18px; fill: #9aa39f; transition: fill .15s; }
+.eco-smart:has(input:checked) { color: var(--keep); }
+.eco-smart:has(input:checked) .leaf { fill: var(--keep); }
+.eco-slider { display: inline-flex; align-items: center; gap: 8px; flex: 1 1 220px; font-size: 13px; color: var(--muted); }
+.eco-slider input { flex: 1; min-width: 120px; accent-color: var(--keep); }
+.eco-slider output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+.eco-info { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
+.eco-info b { color: var(--keep); font-weight: 600; }
+#veil { pointer-events: none; }
 .status { font-size: 13px; color: var(--muted); min-height: 20px; margin: 4px 0 8px; }
-.status.warn { color: #9a4a00; }
+.status.warn, .eco-info.warn { color: #9a4a00; }
 .status.ok { color: var(--keep); }
 
 .pager { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; }

@@ -564,6 +564,7 @@
       blocks: blocks.map(k => ({ instructions: k.instructions, ...nb(k.b) })),
       method,
       hasText: texts.length > 0,
+      texts: texts.map(t => nb(t.b)),
       sizeMm: { w: W / mm, h: H / mm }
     };
   }

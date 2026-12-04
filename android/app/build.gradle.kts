@@ -6,6 +6,11 @@ plugins {
 
 // Optional release signing: create android/keystore.properties (not committed) with
 // storeFile, storePassword, keyAlias, keyPassword. Without it, release builds use the debug key.
+// Source commit embedded in the app (shown in its footer) so a build can be traced to the code.
+val gitCommit: String = System.getenv("GITHUB_SHA")?.take(12) ?: try {
+    providers.exec { commandLine("git", "rev-parse", "--short=12", "HEAD") }.standardOutput.asText.get().trim()
+} catch (e: Exception) { "unknown" }
+
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -19,8 +24,9 @@ android {
         applicationId = "io.github.alexprox7.tonersaver"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
     }
 
     signingConfigs {

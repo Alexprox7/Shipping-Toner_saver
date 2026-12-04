@@ -46,9 +46,18 @@ Il PDF prodotto **non è un'immagine**: è il PDF originale a cui vengono aggiun
 - Esportazione PDF vettoriale a qualità originale
 - Interfaccia in italiano e inglese
 
+### Risparmio inchiostro e modalità Smart 🍃
+
+- Il cursore **Inchiostro** regola quanto nero viene stampato: 100% = nessuna modifica, 0% = pagina bianca. Nel mezzo il nero diventa grigio (velo bianco vettoriale, nessuna perdita di definizione) e la stampante usa meno toner. Sotto il cursore compare il risparmio stimato sulla pagina.
+- **Smart** sceglie la percentuale e **lascia codici a barre e QR al 100% di nero**, schiarendo solo testo, loghi e riquadri pieni. Motivo: i lettori dei corrieri misurano il contrasto del simbolo (ISO/IEC 15416); un codice grigio perde contrasto e il retino della stampante ne sfrangia le barre. Percentuali scelte:
+  - 50% con codici protetti e testo normale;
+  - 60% se c'è testo piccolo (< 8 pt) o il PDF è una scansione;
+  - 75% se non sono stati trovati codici da proteggere (così anche il codice resta sopra ~60% di contrasto).
+- La scelta viene ricordata per le stampe successive.
+
 ### App Android
 
-**Download:** [`dist/TonerSaver-1.0.apk`](dist/TonerSaver-1.0.apk) (scaricalo dal telefono e installalo).
+**Download:** [`dist/TonerSaver-1.1.apk`](dist/TonerSaver-1.1.apk) (scaricalo dal telefono e installalo).
 
 La cartella `android/` contiene un'app nativa che include la stessa web app e funziona **offline**:
 
@@ -64,6 +73,16 @@ cd android
 ```
 
 Per firmare con la tua chiave crea `android/keystore.properties` (non versionato) con `storeFile`, `storePassword`, `keyAlias`, `keyPassword`; senza, viene usata la chiave di debug.
+
+#### Release automatiche e verifica
+
+Il workflow `.github/workflows/android-release.yml` compila l'APK firmato quando viene pubblicato un tag `vX.Y` (uguale a `versionName`) e crea la release con:
+
+- **SHA-256** dell'APK (`SHA256SUMS.txt`) e impronta del certificato di firma;
+- **attestazione di provenienza** GitHub: `gh attestation verify TonerSaver-X.Y.apk --repo Alexprox7/Shipping-Toner_saver` dimostra che il file è stato compilato da quel commit da GitHub Actions;
+- controllo automatico che il codice web dentro l'APK sia identico a quello della repo (`tools/verify-apk.sh`, eseguibile da chiunque).
+
+Segreti richiesti (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Le build in `dist/` riportano hash e commit sorgente in `dist/SHA256SUMS.txt`; il commit è visibile anche in fondo all'app.
 
 ### Tecnologie
 
@@ -125,9 +144,18 @@ The output is **not an image**: it is the original PDF with vector white rectang
 - Vector PDF export at original quality
 - UI in Italian and English
 
+### Ink saving and Smart mode 🍃
+
+- The **Ink** slider sets how much black is printed: 100% = unchanged, 0% = blank page. In between black becomes grey (vector white veil, no loss of sharpness) and the printer uses less toner. The estimated saving for the page is shown below the slider.
+- **Smart** picks the level and **keeps barcodes and QR codes at 100% black**, lightening only text, logos and solid boxes. Why: courier scanners measure symbol contrast (ISO/IEC 15416); a grey code loses contrast and the printer's halftone frays its bars. Levels:
+  - 50% with protected codes and normal text;
+  - 60% with small text (< 8 pt) or a scanned PDF;
+  - 75% when no codes could be found to protect (so codes keep ~60% contrast).
+- The choice is remembered.
+
 ### Android app
 
-**Download:** [`dist/TonerSaver-1.0.apk`](dist/TonerSaver-1.0.apk) (download it on your phone and install it).
+**Download:** [`dist/TonerSaver-1.1.apk`](dist/TonerSaver-1.1.apk) (download it on your phone and install it).
 
 The `android/` folder holds a native app that bundles the same web app and works **offline**:
 
@@ -143,6 +171,16 @@ cd android
 ```
 
 To sign with your own key create `android/keystore.properties` (not committed) with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`; otherwise the debug key is used.
+
+#### Automated releases and verification
+
+`.github/workflows/android-release.yml` builds the signed APK when a `vX.Y` tag (matching `versionName`) is pushed and creates a release with:
+
+- the APK **SHA-256** (`SHA256SUMS.txt`) and the signing certificate fingerprint;
+- a GitHub **build provenance attestation**: `gh attestation verify TonerSaver-X.Y.apk --repo Alexprox7/Shipping-Toner_saver` proves the file was built from that commit by GitHub Actions;
+- an automatic check that the web code inside the APK is identical to the repository (`tools/verify-apk.sh`, runnable by anyone).
+
+Required secrets (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Builds in `dist/` list hash and source commit in `dist/SHA256SUMS.txt`; the commit is also shown at the bottom of the app.
 
 ### Technologies
 

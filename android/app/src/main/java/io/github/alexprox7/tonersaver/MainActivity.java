@@ -248,6 +248,11 @@ public class MainActivity extends Activity {
 
     private class Bridge {
         @JavascriptInterface
+        public String appInfo() {
+            return BuildConfig.VERSION_NAME + " · " + BuildConfig.GIT_COMMIT;
+        }
+
+        @JavascriptInterface
         public String takePendingPdf() {
             synchronized (MainActivity.this) {
                 String s = pendingPdfJson;

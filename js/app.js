@@ -18,6 +18,12 @@
       hint: 'Il PDF prodotto è quello originale con le zone bianche aggiunte: testo e codici restano vettoriali, nessuna perdita di qualità. In stampa scegli “Dimensioni effettive / 100%”.',
       printFallback: 'Il browser non consente la stampa diretta del PDF. ', openPdf: 'Apri il PDF',
       share: 'Condividi', save: 'Salva PDF', saved: 'PDF salvato.',
+      smart: 'Smart', ink: 'Inchiostro',
+      smartTip: 'Smart sceglie una percentuale ecologica e lascia codici a barre e QR al 100% di nero, così restano leggibili dagli scanner.',
+      ecoSaving: 'Risparmio stimato su questa pagina: <b>~{n}%</b> di inchiostro.',
+      ecoSmart: 'Smart: codici protetti al 100%, consigliato {n}%.',
+      ecoNoCodes: 'Nessun codice rilevato: anche i codici vengono schiariti, sotto il 70% potrebbero non essere letti.',
+      ecoCodesRisk: 'Attenzione: senza Smart anche codici a barre e QR vengono schiariti; sotto il 70% gli scanner potrebbero non leggerli.',
       noPages: 'Nessuna pagina inclusa.', error: 'Errore: {e}',
       printNote: 'Usa il pulsante “Stampa” dell’app: stampa il PDF originale in qualità piena.'
     },
@@ -37,6 +43,12 @@
       hint: 'The output is the original PDF with white zones added: text and codes stay vector, no quality loss. When printing choose “Actual size / 100%”.',
       printFallback: 'The browser does not allow printing the PDF directly. ', openPdf: 'Open the PDF',
       share: 'Share', save: 'Save PDF', saved: 'PDF saved.',
+      smart: 'Smart', ink: 'Ink',
+      smartTip: 'Smart picks an eco-friendly level and keeps barcodes and QR codes at 100% black so scanners can still read them.',
+      ecoSaving: 'Estimated saving on this page: <b>~{n}%</b> ink.',
+      ecoSmart: 'Smart: codes protected at 100%, recommended {n}%.',
+      ecoNoCodes: 'No codes detected: codes get lightened too, below 70% they may not scan.',
+      ecoCodesRisk: 'Warning: without Smart, barcodes and QR codes are lightened too; below 70% scanners may fail to read them.',
       noPages: 'No pages included.', error: 'Error: {e}',
       printNote: 'Use the app’s “Print” button: it prints the original PDF at full quality.'
     }
@@ -53,8 +65,14 @@
     lang: (navigator.language || 'it').toLowerCase().startsWith('it') ? 'it' : 'en',
     file: null, bytes: null, pdf: null,
     pages: [],   // {vp1, keeps:[], whites:[], include, detect, status}
-    cur: 0, sel: null, preview: false, busy: false
+    cur: 0, sel: null, preview: false, busy: false,
+    ink: { level: 1, smart: false }   // level 0..1: 1 = unchanged, 0 = blank page
   };
+  try {
+    const saved = JSON.parse(localStorage.getItem('tonerSaver.ink') || 'null');
+    if (saved && typeof saved.level === 'number') state.ink = { level: Math.min(1, Math.max(0, saved.level)), smart: !!saved.smart };
+  } catch (e) { /* storage unavailable */ }
+  function saveInk() { try { localStorage.setItem('tonerSaver.ink', JSON.stringify(state.ink)); } catch (e) { /* ignore */ } }
 
   function t(key, vars) {
     let s = (T[state.lang] && T[state.lang][key]) || T.en[key] || key;
@@ -67,6 +85,7 @@
     document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
     document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === state.lang));
     if (state.pdf) { renderZones(); updatePager(); showPageStatus(); }
+    updateEco();
   }
 
   function setStatus(msg, cls, node) {
@@ -110,7 +129,7 @@
         state.pages.push({ vp1: page.getViewport({ scale: 1 }), keeps: [], whites: [], include: true, detect: null, status: null });
       }
       $('drop-zone').hidden = true; $('drop-zone').style.display = 'none';
-      $('toolbar').hidden = false; $('stage-wrap').hidden = false; $('hint').hidden = false;
+      $('toolbar').hidden = false; $('eco').hidden = false; $('stage-wrap').hidden = false; $('hint').hidden = false;
       await showPage(0);
       await detectAll();
     } catch (e) {
@@ -132,6 +151,7 @@
     state.pages.forEach(p => {
       if (any && p.detect && p.detect.method === 'none') { p.include = false; p.status = 'skipped'; }
     });
+    if (state.ink.smart) state.ink.level = smartLevel();
     const first = state.pages.findIndex(p => p.include);
     await showPage(first >= 0 ? first : 0);
   }
@@ -144,7 +164,108 @@
     p.keeps = res.keeps.map(k => ({ x: k.x, y: k.y, w: k.w, h: k.h }));
     p.status = res.method === 'none' ? 'notFound' : res.method;
     if (res.method !== 'none') p.include = true;
+    if (refresh && state.ink.smart) state.ink.level = smartLevel();
     if (refresh && i === state.cur) { state.sel = null; renderZones(); showPageStatus(); updatePager(); }
+  }
+
+  // ---------------------------------------------------------------- ink level / Smart
+  /** Detected codes on page i that will be printed, grown by ~1 mm: kept at full ink in Smart mode. */
+  function protectFor(i) {
+    const p = state.pages[i];
+    if (!state.ink.smart || !p || !p.detect) return [];
+    const mx = 1 / p.detect.sizeMm.w, my = 1 / p.detect.sizeMm.h;
+    const inKeep = c => !p.keeps.length || p.keeps.some(k => {
+      const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+      return cx >= k.x && cx <= k.x + k.w && cy >= k.y && cy <= k.y + k.h;
+    });
+    return p.detect.codes.filter(inKeep).map(c => ({ x: c.x - mx, y: c.y - my, w: c.w + 2 * mx, h: c.h + 2 * my }));
+  }
+
+  /**
+   * Recommended ink level. Rationale (ISO/IEC 15416 symbol contrast, roughly
+   * 80% x ink level for black on white paper): codes need >= ~55-60% contrast,
+   * text stays legible to a human down to about half ink.
+   *  - codes protected (kept at 100%): 50% for normal text,
+   *    60% if there is small text (< 8 pt) or the page is a scan;
+   *  - codes not found (cannot be protected): 75% for everything.
+   */
+  function smartLevel() {
+    let lvl = 0.5;
+    state.pages.forEach((p, i) => {
+      if (!p.include || !p.detect) return;
+      if (!protectFor(i).length) { lvl = Math.max(lvl, 0.75); return; }
+      if (!p.detect.hasText) lvl = Math.max(lvl, 0.6);
+      const hmm = p.detect.sizeMm.h;
+      const printed = p.detect.texts.filter(tb => !p.keeps.length || p.keeps.some(k =>
+        tb.x + tb.w / 2 >= k.x && tb.x + tb.w / 2 <= k.x + k.w && tb.y + tb.h / 2 >= k.y && tb.y + tb.h / 2 <= k.y + k.h));
+      const minH = Math.min(...printed.map(tb => Math.min(tb.h * hmm, tb.w * p.detect.sizeMm.w)));
+      if (minH < 2.8) lvl = Math.max(lvl, 0.6);   // 8 pt ~ 2.8 mm
+    });
+    return lvl;
+  }
+
+  function renderVeil() {
+    const p = curPage();
+    const L = state.ink.level;
+    const veil = $('veil');
+    if (!p || L >= 1 || !p.include) { veil.setAttribute('d', ''); return; }
+    const rects = LabelExport.lightenRects(p.keeps, protectFor(state.cur));
+    veil.setAttribute('d', rects.map(r => `M${r.x} ${r.y}h${r.w}v${r.h}h${-r.w}Z`).join(''));
+    veil.setAttribute('fill-opacity', String(1 - L));
+  }
+
+  // darkness grid of the current page (from the preview), for the saving estimate
+  let inkGrid = null;
+  function buildInkGrid(canvas) {
+    const GW = 160, GH = Math.max(1, Math.round(GW * canvas.height / canvas.width));
+    const c = document.createElement('canvas');
+    c.width = GW; c.height = GH;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(canvas, 0, 0, GW, GH);
+    const d = ctx.getImageData(0, 0, GW, GH).data;
+    const g = new Float32Array(GW * GH);
+    for (let i = 0; i < g.length; i++) g[i] = 1 - (0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]) / 255;
+    inkGrid = { GW, GH, g };
+  }
+
+  function estimateSaving() {
+    const p = curPage();
+    if (!inkGrid || !p) return null;
+    if (!p.include) return 100;
+    const { GW, GH, g } = inkGrid;
+    const inside = (list, x, y) => list.some(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+    const prot = protectFor(state.cur);
+    let total = 0, printed = 0;
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      const v = g[j * GW + i];
+      if (v <= 0.02) continue;
+      total += v;
+      const x = (i + 0.5) / GW, y = (j + 0.5) / GH;
+      if (p.keeps.length && !inside(p.keeps, x, y)) continue;
+      if (inside(p.whites, x, y)) continue;
+      printed += inside(prot, x, y) ? v : v * state.ink.level;
+    }
+    return total ? Math.max(0, Math.round(100 * (1 - printed / total))) : 0;
+  }
+
+  function updateEco() {
+    const pct = Math.round(state.ink.level * 100);
+    $('ink-range').value = pct;
+    $('ink-val').textContent = pct + '%';
+    $('chk-smart').checked = state.ink.smart;
+    $('chk-smart').parentElement.title = t('smartTip');
+    if (!state.pdf) return;
+    renderVeil();
+    const parts = [];
+    const sv = estimateSaving();
+    if (sv !== null) parts.push(t('ecoSaving', { n: sv }));
+    const p = curPage();
+    const hasCodes = p && p.detect && p.detect.codes.length;
+    if (state.ink.smart && protectFor(state.cur).length) parts.push(t('ecoSmart', { n: Math.round(smartLevel() * 100) }));
+    else if (state.ink.level < 0.7 && state.ink.smart) parts.push(t('ecoNoCodes'));
+    else if (state.ink.level < 0.7 && hasCodes) parts.push(t('ecoCodesRisk'));
+    $('eco-info').innerHTML = parts.join(' ');
+    $('eco-info').classList.toggle('warn', state.ink.level < 0.7 && !(state.ink.smart && protectFor(state.cur).length));
   }
 
   function showPageStatus() {
@@ -195,6 +316,7 @@
     canvas.width = off.width; canvas.height = off.height;
     canvas.getContext('2d').drawImage(off, 0, 0);
     renderedW = targetW;
+    buildInkGrid(off);
   }
 
   let resizeTimer = null;
@@ -245,6 +367,7 @@
     }
     renderMask();
     renderDebug();
+    updateEco();
   }
 
   function placeZone(el, z) {
@@ -359,11 +482,12 @@
       z.x = x0; z.y = y0; z.w = x1 - x0; z.h = y1 - y0;
     }
     placeZone(drag.el, z);
-    renderMask();
+    renderMask(); renderVeil();
   }
 
   function onPointerUp(e) {
     if (!drag) return;
+    updateEco();
     const el = drag.el;
     el.removeEventListener('pointermove', onPointerMove);
     el.removeEventListener('pointerup', onPointerUp);
@@ -384,7 +508,7 @@
     e.preventDefault();
     if (e.altKey) { z.w += d[0]; z.h += d[1]; } else { z.x += d[0]; z.y += d[1]; }
     clampZone(z);
-    placeZone(el, z); renderMask();
+    placeZone(el, z); renderMask(); updateEco();
   }
 
   // ---------------------------------------------------------------- pager
@@ -410,7 +534,7 @@
   async function buildOutput() {
     if (!state.pages.some(p => p.include)) { setStatus(t('noPages'), 'warn'); return null; }
     setStatus(t('building'));
-    const out = await LabelExport.buildPdf(state.bytes, state.pages);
+    const out = await LabelExport.buildPdf(state.bytes, state.pages, { level: state.ink.level, protect: protectFor });
     showPageStatus();
     return new Blob([out], { type: 'application/pdf' });
   }
@@ -529,6 +653,15 @@
     curPage().include = true; state.sel = null;
     renderZones(); updatePager();
   });
+  $('ink-range').addEventListener('input', e => {
+    state.ink.level = (+e.target.value) / 100;
+    updateEco(); saveInk();
+  });
+  $('chk-smart').addEventListener('change', e => {
+    state.ink.smart = e.target.checked;
+    state.ink.level = state.ink.smart ? smartLevel() : 1;
+    updateEco(); saveInk();
+  });
   $('chk-preview').addEventListener('change', e => { state.preview = e.target.checked; $('stage').classList.toggle('preview', state.preview); });
   $('btn-download').addEventListener('click', download);
   $('btn-print').addEventListener('click', print);
@@ -538,6 +671,12 @@
     try { canShare = canShare || (!!navigator.canShare && navigator.canShare({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] })); } catch (e) { /* no */ }
     $('btn-share').hidden = !canShare;
     if (NATIVE) { $('btn-download').dataset.t = 'save'; document.body.classList.add('native'); }
+    if (NATIVE && NATIVE.appInfo) {
+      const v = document.createElement('p');
+      v.className = 'hint app-version';
+      v.textContent = 'Toner Saver ' + NATIVE.appInfo();
+      $('app').appendChild(v);
+    }
   }
 
   // PDFs shared/opened with the Android app

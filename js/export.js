@@ -1,35 +1,43 @@
 /*
  * Lossless export: the original PDF is kept as-is (vector text, barcodes,
- * embedded images at their native resolution) and opaque white rectangles are
- * appended to the page content over everything that must not be printed.
+ * embedded images at their native resolution) and white shapes are appended
+ * to the page content:
+ *   - opaque white over everything that must not be printed;
+ *   - translucent white ("ink level") over what is printed, so black becomes
+ *     grey and uses less toner. Areas listed in `protect` (barcodes / QR codes
+ *     in Smart mode) are left at full strength.
  * No re-rendering, no rasterisation, no compression of the original content.
  */
 (function (global) {
   'use strict';
 
+  const clamp01 = v => Math.min(1, Math.max(0, v));
+
   /**
-   * Rectangles (normalised 0..1) covering the page minus the union of `keeps`.
-   * If there are no keep areas nothing is covered.
+   * Disjoint rectangles (normalised 0..1) covering union(A) minus union(B).
    */
-  function complement(keeps) {
-    if (!keeps.length) return [];
-    const xs = [...new Set([0, 1, ...keeps.flatMap(k => [k.x, k.x + k.w])].map(v => Math.min(1, Math.max(0, v))))].sort((a, b) => a - b);
-    const ys = [...new Set([0, 1, ...keeps.flatMap(k => [k.y, k.y + k.h])].map(v => Math.min(1, Math.max(0, v))))].sort((a, b) => a - b);
-    const inside = (cx, cy) => keeps.some(k => cx > k.x && cx < k.x + k.w && cy > k.y && cy < k.y + k.h);
+  function rectDiff(A, B) {
+    if (!A.length) return [];
+    const all = A.concat(B);
+    const xs = [...new Set([...all.flatMap(k => [k.x, k.x + k.w])].map(clamp01))].sort((a, b) => a - b);
+    const ys = [...new Set([...all.flatMap(k => [k.y, k.y + k.h])].map(clamp01))].sort((a, b) => a - b);
+    const inAny = (list, cx, cy) => list.some(k => cx > k.x && cx < k.x + k.w && cy > k.y && cy < k.y + k.h);
     // horizontal runs per band, then merge identical runs of consecutive bands
     const rects = [];
     let open = new Map();
     for (let j = 0; j + 1 < ys.length; j++) {
       const y0 = ys[j], y1 = ys[j + 1];
       if (y1 - y0 <= 0) continue;
+      const cy = (y0 + y1) / 2;
       const runs = [];
       let s = null;
       for (let i = 0; i + 1 < xs.length; i++) {
-        const free = !inside((xs[i] + xs[i + 1]) / 2, (y0 + y1) / 2);
-        if (free && s === null) s = xs[i];
-        if (!free && s !== null) { runs.push([s, xs[i]]); s = null; }
+        const cx = (xs[i] + xs[i + 1]) / 2;
+        const on = inAny(A, cx, cy) && !inAny(B, cx, cy);
+        if (on && s === null) s = xs[i];
+        if (!on && s !== null) { runs.push([s, xs[i]]); s = null; }
       }
-      if (s !== null) runs.push([s, 1]);
+      if (s !== null) runs.push([s, xs[xs.length - 1]]);
       const next = new Map();
       for (const [a, b] of runs) {
         const key = a + ':' + b;
@@ -42,33 +50,64 @@
     return rects;
   }
 
+  const PAGE = { x: 0, y: 0, w: 1, h: 1 };
+
+  /** Rectangles covering the page minus the union of `keeps` (none if no keeps). */
+  function complement(keeps) {
+    return keeps.length ? rectDiff([PAGE], keeps) : [];
+  }
+
+  /** Printed areas that get the ink-level veil. */
+  function lightenRects(keeps, protect) {
+    return rectDiff(keeps.length ? keeps : [PAGE], protect || []);
+  }
+
   /**
    * @param {Uint8Array} bytes   original PDF bytes
    * @param {Array} pages        [{include, keeps:[], whites:[], vp1}] where vp1 is a PDF.js viewport at scale 1
+   * @param {{level:number, protect:function(number):Array}} [ink]
+   *        level 0..1 (1 = unchanged, 0 = blank); protect(pageIndex) returns areas kept at full ink
    * @returns {Promise<Uint8Array>}
    */
-  async function buildPdf(bytes, pages) {
+  async function buildPdf(bytes, pages, ink) {
     const { PDFDocument, rgb } = global.PDFLib;
     const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
     const pdfPages = doc.getPages();
     const white = rgb(1, 1, 1);
-    const BLEED = 0.3; // pt, avoids hairline seams between adjacent rectangles
+    const BLEED = 0.3; // pt, avoids hairline seams between adjacent opaque rectangles
+    const level = ink ? clamp01(ink.level) : 1;
 
     pages.forEach((p, idx) => {
       if (!p.include) return;
       const page = pdfPages[idx];
       const vp = p.vp1;
-      const rects = complement(p.keeps).concat(p.whites);
-      for (const r of rects) {
-        // normalised display coords -> PDF user space (handles /Rotate and MediaBox offsets)
+      const toPdf = r => {
         const [ax, ay] = vp.convertToPdfPoint(r.x * vp.width, r.y * vp.height);
         const [bx, by] = vp.convertToPdfPoint((r.x + r.w) * vp.width, (r.y + r.h) * vp.height);
-        const x = Math.min(ax, bx) - BLEED, y = Math.min(ay, by) - BLEED;
-        page.drawRectangle({ x, y, width: Math.abs(bx - ax) + 2 * BLEED, height: Math.abs(by - ay) + 2 * BLEED, color: white, opacity: 1, borderWidth: 0 });
+        return { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) };
+      };
+
+      const protect = ink && ink.protect ? ink.protect(idx) : [];
+      // 1. ink level: one translucent path (a single fill, so no double-veiled seams)
+      if (level < 1) {
+        const veil = lightenRects(p.keeps, protect);
+        if (veil.length) {
+          // drawSvgPath flips Y (SVG is y-down): write -y to land on PDF user-space y
+          const d = veil.map(toPdf).map(b =>
+            `M${b.x0} ${-b.y0}L${b.x1} ${-b.y0}L${b.x1} ${-b.y1}L${b.x0} ${-b.y1}Z`).join('');
+          page.drawSvgPath(d, { x: 0, y: 0, color: white, opacity: 1 - level, borderWidth: 0 });
+        }
+      }
+
+      // 2. opaque white over hidden areas and explicit white zones
+      const rects = complement(p.keeps).concat(p.whites);
+      for (const r of rects) {
+        const b = toPdf(r);
+        page.drawRectangle({ x: b.x0 - BLEED, y: b.y0 - BLEED, width: b.x1 - b.x0 + 2 * BLEED, height: b.y1 - b.y0 + 2 * BLEED, color: white, opacity: 1, borderWidth: 0 });
       }
       // Annotations (links, form widgets) are drawn above page content:
       // drop the ones that fall entirely inside whitened areas.
-      dropCoveredAnnots(page, rects, vp);
+      dropCoveredAnnots(page, level <= 0 && !protect.length ? [PAGE] : rects, vp);
     });
 
     for (let i = pages.length - 1; i >= 0; i--) if (!pages[i].include) doc.removePage(i);
@@ -94,5 +133,5 @@
     for (let k = covered.length - 1; k >= 0; k--) annots.remove(covered[k]);
   }
 
-  global.LabelExport = { buildPdf, complement };
+  global.LabelExport = { buildPdf, complement, rectDiff, lightenRects };
 })(window);
