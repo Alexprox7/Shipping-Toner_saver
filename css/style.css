@@ -21,7 +21,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fo
 .lang-btn.active { background: #e3edff; color: #1747a6; border-color: #a9c4f5; }
 
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
-.toolbar[hidden], .pager[hidden], #stage-wrap[hidden], .hint[hidden] { display: none; }
+.btn[hidden], .toolbar[hidden], .pager[hidden], #stage-wrap[hidden], .hint[hidden] { display: none; }
 .spacer { flex: 1; }
 .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; font: inherit; font-size: 13px; font-weight: 550; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; user-select: none; min-height: 34px; }
 .btn:hover { background: #f0f0ec; }

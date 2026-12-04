@@ -46,6 +46,23 @@ Il PDF prodotto **non è un'immagine**: è il PDF originale a cui vengono aggiun
 - Esportazione PDF vettoriale a qualità originale
 - Interfaccia in italiano e inglese
 
+### App Android
+
+La cartella `android/` contiene un'app nativa che include la stessa web app e funziona **offline**:
+
+- compare in **Condividi** e **Apri con** per i PDF: condividi l'etichetta da Vinted o dal browser e si apre già analizzata
+- **Salva PDF** (scegli dove), **Condividi** il PDF modificato, **Stampa** con il servizio di stampa di Android (qualità vettoriale originale)
+- Android 8.0 o superiore
+
+Compilazione (JDK 17+ e Android SDK):
+
+```bash
+cd android
+./gradlew assembleRelease   # APK in app/build/outputs/apk/release/
+```
+
+Per firmare con la tua chiave crea `android/keystore.properties` (non versionato) con `storeFile`, `storePassword`, `keyAlias`, `keyPassword`; senza, viene usata la chiave di debug.
+
 ### Tecnologie
 
 - HTML + CSS + JavaScript vanilla
@@ -105,6 +122,23 @@ The output is **not an image**: it is the original PDF with vector white rectang
 - Print preview, multi-page and rotated page support
 - Vector PDF export at original quality
 - UI in Italian and English
+
+### Android app
+
+The `android/` folder holds a native app that bundles the same web app and works **offline**:
+
+- shows up in **Share** and **Open with** for PDFs: share the label from Vinted or the browser and it opens already analysed
+- **Save PDF** (pick a location), **Share** the processed PDF, **Print** through Android's print service (original vector quality)
+- Android 8.0 or newer
+
+Build (JDK 17+ and Android SDK):
+
+```bash
+cd android
+./gradlew assembleRelease   # APK in app/build/outputs/apk/release/
+```
+
+To sign with your own key create `android/keystore.properties` (not committed) with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`; otherwise the debug key is used.
 
 ### Technologies
 

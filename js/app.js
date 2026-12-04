@@ -17,6 +17,7 @@
       frame: 'riquadro dell’etichetta riconosciuto',
       hint: 'Il PDF prodotto è quello originale con le zone bianche aggiunte: testo e codici restano vettoriali, nessuna perdita di qualità. In stampa scegli “Dimensioni effettive / 100%”.',
       printFallback: 'Il browser non consente la stampa diretta del PDF. ', openPdf: 'Apri il PDF',
+      share: 'Condividi', save: 'Salva PDF', saved: 'PDF salvato.',
       noPages: 'Nessuna pagina inclusa.', error: 'Errore: {e}',
       printNote: 'Usa il pulsante “Stampa” dell’app: stampa il PDF originale in qualità piena.'
     },
@@ -35,6 +36,7 @@
       frame: 'label frame recognised',
       hint: 'The output is the original PDF with white zones added: text and codes stay vector, no quality loss. When printing choose “Actual size / 100%”.',
       printFallback: 'The browser does not allow printing the PDF directly. ', openPdf: 'Open the PDF',
+      share: 'Share', save: 'Save PDF', saved: 'PDF saved.',
       noPages: 'No pages included.', error: 'Error: {e}',
       printNote: 'Use the app’s “Print” button: it prints the original PDF at full quality.'
     }
@@ -42,6 +44,8 @@
 
   const $ = id => document.getElementById(id);
   const DEBUG = /[?&]debug=1/.test(location.search);
+  // Present when running inside the Android app (see android/…/MainActivity.java)
+  const NATIVE = window.TonerSaverNative || null;
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
@@ -78,14 +82,24 @@
   }
 
   // ---------------------------------------------------------------- loading
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  (function () {
+    const tag = [...document.scripts].find(sc => /pdf(\.min)?\.js(\?|$)/.test(sc.src));
+    pdfjsLib.GlobalWorkerOptions.workerSrc = tag
+      ? tag.src.replace(/pdf(\.min)?\.js(\?.*)?$/, 'pdf.worker.min.js')
+      : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  })();
 
   async function loadFile(file) {
     if (!file) return;
+    setStatus(t('loading'));
+    await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
+  }
+
+  async function loadBytes(bytes, name) {
+    const file = { name: name || 'etichetta.pdf' };
     try {
       setBusy(true);
       setStatus(t('loading'));
-      const bytes = new Uint8Array(await file.arrayBuffer());
       if (state.pdf) state.pdf.destroy();
       // PDF.js takes ownership of (detaches) the buffer it receives: give it a copy.
       const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
@@ -406,7 +420,39 @@
     return base + '_toner-saver.pdf';
   }
 
+  async function blobToBase64(blob) {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  async function nativeCall(fn) {
+    try {
+      setBusy(true);
+      const blob = await buildOutput();
+      if (!blob) return;
+      NATIVE[fn](await blobToBase64(blob), outName());
+    } catch (e) {
+      console.error(e); setStatus(t('error', { e: e.message || e }), 'warn');
+    } finally { setBusy(false); }
+  }
+
+  async function share() {
+    if (NATIVE) return nativeCall('sharePdf');
+    try {
+      setBusy(true);
+      const blob = await buildOutput();
+      if (!blob) return;
+      const f = new File([blob], outName(), { type: 'application/pdf' });
+      await navigator.share({ files: [f], title: outName() });
+    } catch (e) {
+      if (e && e.name !== 'AbortError') { console.error(e); setStatus(t('error', { e: e.message || e }), 'warn'); }
+    } finally { setBusy(false); }
+  }
+
   async function download() {
+    if (NATIVE) return nativeCall('savePdf');
     try {
       setBusy(true);
       const blob = await buildOutput();
@@ -422,6 +468,7 @@
   }
 
   async function print() {
+    if (NATIVE) return nativeCall('printPdf');
     // Mobile browsers cannot print a PDF from an iframe: open it in a new tab
     // (opened synchronously so it is not treated as a popup) and print from there.
     const win = isMobile ? window.open('', '_blank') : null;
@@ -485,6 +532,29 @@
   $('chk-preview').addEventListener('change', e => { state.preview = e.target.checked; $('stage').classList.toggle('preview', state.preview); });
   $('btn-download').addEventListener('click', download);
   $('btn-print').addEventListener('click', print);
+  $('btn-share').addEventListener('click', share);
+  {
+    let canShare = !!NATIVE;
+    try { canShare = canShare || (!!navigator.canShare && navigator.canShare({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] })); } catch (e) { /* no */ }
+    $('btn-share').hidden = !canShare;
+    if (NATIVE) { $('btn-download').dataset.t = 'save'; document.body.classList.add('native'); }
+  }
+
+  // PDFs shared/opened with the Android app
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function takeNativePdf() {
+    if (!NATIVE || !NATIVE.takePendingPdf) return;
+    const raw = NATIVE.takePendingPdf();
+    if (!raw) return;
+    const { name, data } = JSON.parse(raw);
+    loadBytes(base64ToBytes(data), name);
+  }
+  window.__tonerSaverNativePdf = takeNativePdf;
   document.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && state.pdf) { e.preventDefault(); print(); }
   });
@@ -493,5 +563,6 @@
   });
 
   applyLang();
-  window.__tonerSaver = { state, loadFile, detectPage, buildOutput }; // used by automated tests
+  takeNativePdf();
+  window.__tonerSaver = { state, loadFile, loadBytes, detectPage, buildOutput }; // used by automated tests
 })();

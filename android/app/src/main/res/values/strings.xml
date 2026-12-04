@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Toner Saver</string>
+    <string name="saved">PDF salvato</string>
+    <string name="save_failed">Salvataggio non riuscito</string>
+    <string name="open_failed">Impossibile aprire il PDF</string>
+    <string name="share_title">Condividi PDF</string>
+</resources>
