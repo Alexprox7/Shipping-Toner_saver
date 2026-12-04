@@ -48,6 +48,8 @@ Il PDF prodotto **non è un'immagine**: è il PDF originale a cui vengono aggiun
 
 ### App Android
 
+**Download:** [`dist/TonerSaver-1.0.apk`](dist/TonerSaver-1.0.apk) (scaricalo dal telefono e installalo).
+
 La cartella `android/` contiene un'app nativa che include la stessa web app e funziona **offline**:
 
 - compare in **Condividi** e **Apri con** per i PDF: condividi l'etichetta da Vinted o dal browser e si apre già analizzata
@@ -124,6 +126,8 @@ The output is **not an image**: it is the original PDF with vector white rectang
 - UI in Italian and English
 
 ### Android app
+
+**Download:** [`dist/TonerSaver-1.0.apk`](dist/TonerSaver-1.0.apk) (download it on your phone and install it).
 
 The `android/` folder holds a native app that bundles the same web app and works **offline**:
 
