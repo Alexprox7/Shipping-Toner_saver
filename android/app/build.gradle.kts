@@ -54,6 +54,13 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    // No encrypted dependency-metadata block in the signature: it contains random
+    // bytes and would make every build of the same commit hash differently.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/webassets"))
 }
 

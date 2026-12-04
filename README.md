@@ -82,7 +82,7 @@ Il workflow `.github/workflows/android-release.yml` compila l'APK firmato quando
 - **attestazione di provenienza** GitHub: `gh attestation verify TonerSaver-X.Y.apk --repo Alexprox7/Shipping-Toner_saver` dimostra che il file è stato compilato da quel commit da GitHub Actions;
 - controllo automatico che il codice web dentro l'APK sia identico a quello della repo (`tools/verify-apk.sh`, eseguibile da chiunque).
 
-Segreti richiesti (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Le build in `dist/` riportano hash e commit sorgente in `dist/SHA256SUMS.txt`; il commit è visibile anche in fondo all'app.
+Segreti richiesti (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Le build in `dist/` riportano hash e commit sorgente in `dist/SHA256SUMS.txt`; il commit è visibile anche in fondo all'app. La build è riproducibile: stesso commit, stessa chiave e stessi strumenti (JDK, Android SDK) producono un APK identico byte per byte.
 
 ### Tecnologie
 
@@ -180,7 +180,7 @@ To sign with your own key create `android/keystore.properties` (not committed) w
 - a GitHub **build provenance attestation**: `gh attestation verify TonerSaver-X.Y.apk --repo Alexprox7/Shipping-Toner_saver` proves the file was built from that commit by GitHub Actions;
 - an automatic check that the web code inside the APK is identical to the repository (`tools/verify-apk.sh`, runnable by anyone).
 
-Required secrets (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Builds in `dist/` list hash and source commit in `dist/SHA256SUMS.txt`; the commit is also shown at the bottom of the app.
+Required secrets (Settings → Secrets and variables → Actions): `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Builds in `dist/` list hash and source commit in `dist/SHA256SUMS.txt`; the commit is also shown at the bottom of the app. The build is reproducible: same commit, key and toolchain (JDK, Android SDK) give a byte-identical APK.
 
 ### Technologies
 
