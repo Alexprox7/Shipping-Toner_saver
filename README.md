@@ -1,5 +1,11 @@
 # Shipping-Toner_saver
 
+![Two shipping labels on one A4 sheet](docs/desktop-a4.png)
+
+<img src="docs/phone-10x15.png" alt="App Android, formato 10×15 / Android app, 10×15 format" width="280">
+
+_Etichette fittizie / Fictitious labels._
+
 > 🇮🇹 [Italiano](#italiano) · 🇬🇧 [English](#english)
 
 ---
@@ -16,11 +22,12 @@ Tutto avviene nel browser: nessun file viene caricato su server, nessun dato esc
 
 ### Come si usa
 
-1. Apri `index.html` nel browser (o visita la [GitHub Pages](#))
-2. Trascina il PDF oppure tocca la zona di caricamento
+1. Apri `index.html` nel browser (o usa la [versione online](https://alexprox7.github.io/Shipping-Toner_saver/))
+2. Trascina uno o più PDF oppure tocca la zona di caricamento
 3. L'etichetta viene **rilevata automaticamente**: il riquadro verde ("Da stampare") contiene la parte importante, tutto il resto verrà sbiancato
 4. Se serve, sposta o ridimensiona il riquadro verde (anche col dito su smartphone), aggiungi altre aree o zone bianche
-5. Premi **Stampa** (o **Scarica PDF**) e stampa a **dimensione effettiva / 100%**
+5. Scegli il **formato di stampa** (originale, A4 con più etichette, 10×15 cm…)
+6. Premi **Stampa** (o **Scarica PDF**) e stampa a **dimensione effettiva / 100%**
 
 ### Come funziona il rilevamento
 
@@ -46,6 +53,22 @@ Il PDF prodotto **non è un'immagine**: è il PDF originale a cui vengono aggiun
 - Esportazione PDF vettoriale a qualità originale
 - Interfaccia in italiano e inglese
 
+### Più etichette per foglio e stampanti termiche
+
+Carica più PDF insieme, oppure usa **+ Aggiungi PDF**, poi scegli il formato. L'anteprima mostra i fogli finali e la scala usata.
+
+| Formato | Cosa fa |
+|---|---|
+| **Originale** | Le pagine restano come nel PDF |
+| **A4 / Letter** | Dispone più etichette per foglio, ruotandole se serve, con 4 mm per il taglio |
+| **10×15 cm / 4×6″** | Una etichetta per pagina, per stampanti termiche, nell'ordine di caricamento |
+
+- Su A4 e Letter la scala è 100%. Con **Riduci fino al 90%** le etichette si rimpiccioliscono solo se si risparmia almeno un foglio: per esempio quattro etichette 10×15 stanno su un A4 al 94%.
+- Un'etichetta da mezzo A4 su carta 10×15 viene ridotta a circa il 75%: l'app avvisa, prova a leggere i codici col telefono prima di spedire.
+- Ogni riquadro verde conta come un'etichetta.
+- Sulle termiche il nero resta al 100%: non usano inchiostro e non sanno stampare i grigi.
+- I PDF protetti da password o restrizioni si possono stampare solo nel formato originale, uno alla volta.
+
 ### Risparmio inchiostro e modalità Smart 🍃
 
 - Il cursore **Inchiostro** regola quanto nero viene stampato: 100% = nessuna modifica, 0% = pagina bianca. Nel mezzo il nero diventa grigio (velo bianco vettoriale, nessuna perdita di definizione) e la stampante usa meno toner. Sotto il cursore compare il risparmio stimato sulla pagina.
@@ -57,11 +80,11 @@ Il PDF prodotto **non è un'immagine**: è il PDF originale a cui vengono aggiun
 
 ### App Android
 
-**Download:** [`dist/TonerSaver-1.1.apk`](dist/TonerSaver-1.1.apk) (scaricalo dal telefono e installalo).
+**Download:** [ultima release](https://github.com/Alexprox7/Shipping-Toner_saver/releases/latest) (scarica l'APK dal telefono e installalo).
 
 La cartella `android/` contiene un'app nativa che include la stessa web app e funziona **offline**:
 
-- compare in **Condividi** e **Apri con** per i PDF: condividi l'etichetta da Vinted o dal browser e si apre già analizzata
+- compare in **Condividi** e **Apri con** per i PDF, anche più di uno: condividi l'etichetta da Vinted o dal browser e si apre già analizzata; se ce ne sono altre aperte puoi aggiungerla
 - **Salva PDF** (scegli dove), **Condividi** il PDF modificato, **Stampa** con il servizio di stampa di Android (qualità vettoriale originale)
 - Android 8.0 o superiore
 
@@ -100,6 +123,13 @@ Nessuna installazione richiesta. Basta aprire `index.html` in un browser moderno
 > ```
 > poi apri `http://localhost:8080`.
 
+### Test
+
+```bash
+node --test tests/*.test.js     # impaginazione (solo Node 22+)
+node tests/e2e.js /tmp/out      # app completa nel browser (richiede Playwright)
+```
+
 ---
 
 ## English
@@ -114,11 +144,12 @@ Everything runs in the browser: no files are uploaded to any server, no data lea
 
 ### How to use
 
-1. Open `index.html` in your browser (or visit [GitHub Pages](#))
-2. Drop the PDF onto the page or tap the upload area
+1. Open `index.html` in your browser (or use the [online version](https://alexprox7.github.io/Shipping-Toner_saver/))
+2. Drop one or more PDFs onto the page or tap the upload area
 3. The label is **detected automatically**: the green "Printed" panel holds the important part, everything else gets whitened
 4. If needed, move or resize the green panel (touch works too), add more keep areas or white zones
-5. Press **Print** (or **Download PDF**) and print at **actual size / 100%**
+5. Pick the **print format** (original, A4 with several labels, 10×15 cm…)
+6. Press **Print** (or **Download PDF**) and print at **actual size / 100%**
 
 ### How detection works
 
@@ -144,6 +175,22 @@ The output is **not an image**: it is the original PDF with vector white rectang
 - Vector PDF export at original quality
 - UI in Italian and English
 
+### Several labels per sheet and thermal printers
+
+Load several PDFs at once, or use **+ Add PDF**, then pick a format. The preview shows the final sheets and the scale used.
+
+| Format | What it does |
+|---|---|
+| **Original** | Pages stay as they are in the PDF |
+| **A4 / Letter** | Places several labels per sheet, turning them if needed, with 4 mm between them for cutting |
+| **10×15 cm / 4×6″** | One label per page for thermal printers, in the order they were loaded |
+
+- On A4 and Letter the scale is 100%. With **Shrink down to 90%** labels get smaller only if that saves at least one sheet: four 10×15 labels, for example, fit one A4 at 94%.
+- A half-A4 label on 10×15 paper is reduced to about 75%: the app warns you, so try scanning the codes with your phone before shipping.
+- Each green panel counts as one label.
+- On thermal formats black stays at 100%: these printers use no ink and cannot print grey.
+- PDFs with a password or restrictions can only be printed in the original format, one at a time.
+
 ### Ink saving and Smart mode 🍃
 
 - The **Ink** slider sets how much black is printed: 100% = unchanged, 0% = blank page. In between black becomes grey (vector white veil, no loss of sharpness) and the printer uses less toner. The estimated saving for the page is shown below the slider.
@@ -155,11 +202,11 @@ The output is **not an image**: it is the original PDF with vector white rectang
 
 ### Android app
 
-**Download:** [`dist/TonerSaver-1.1.apk`](dist/TonerSaver-1.1.apk) (download it on your phone and install it).
+**Download:** [latest release](https://github.com/Alexprox7/Shipping-Toner_saver/releases/latest) (download the APK on your phone and install it).
 
 The `android/` folder holds a native app that bundles the same web app and works **offline**:
 
-- shows up in **Share** and **Open with** for PDFs: share the label from Vinted or the browser and it opens already analysed
+- shows up in **Share** and **Open with** for one or more PDFs: share the label from Vinted or the browser and it opens already analysed; if others are open you can add it to them
 - **Save PDF** (pick a location), **Share** the processed PDF, **Print** through Android's print service (original vector quality)
 - Android 8.0 or newer
 
@@ -197,6 +244,13 @@ No installation required. Just open `index.html` in a modern browser.
 > python3 -m http.server 8080
 > ```
 > then open `http://localhost:8080`.
+
+### Tests
+
+```bash
+node --test tests/*.test.js     # sheet layout (Node 22+ only)
+node tests/e2e.js /tmp/out      # whole app in a browser (needs Playwright)
+```
 
 ---
 

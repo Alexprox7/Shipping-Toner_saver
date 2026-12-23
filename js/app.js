@@ -24,6 +24,16 @@
       ecoSmart: 'Smart: codici protetti al 100%, consigliato {n}%.',
       ecoNoCodes: 'Nessun codice rilevato: anche i codici vengono schiariti, sotto il 70% potrebbero non essere letti.',
       ecoCodesRisk: 'Attenzione: senza Smart anche codici a barre e QR vengono schiariti; sotto il 70% gli scanner potrebbero non leggerli.',
+      addPdf: '+ Aggiungi PDF', removePdf: 'Rimuovi questo PDF',
+      paper: 'Formato di stampa', paperOriginal: 'Originale', paperA4: 'A4, più etichette per foglio',
+      paperLetter: 'Letter, più etichette per foglio', paper10x15: '10×15 cm, stampante termica', paper4x6: '4×6″, stampante termica',
+      compact: 'Riduci fino al 90% per risparmiare fogli',
+      sheetInfo: 'Etichette: {l} · Fogli: {s} · Scala: {p}.', sheetMin: 'almeno {n}%',
+      sheetSmall: 'Etichetta molto ridotta: prova a leggere i codici col telefono prima di spedire.',
+      ecoThermal: 'Le stampanti termiche non usano inchiostro e non stampano grigi: qui il nero resta al 100%.',
+      askAdd: 'Ci sono già etichette aperte. Cosa vuoi fare con il nuovo PDF?', askReplace: 'Sostituisci', askAppend: 'Aggiungi',
+      encrypted: 'Un PDF è protetto e non può essere impaginato: aprilo da solo e usa il formato “Originale”.',
+      labels: 'etichette',
       noPages: 'Nessuna pagina inclusa.', error: 'Errore: {e}',
       printNote: 'Usa il pulsante “Stampa” dell’app: stampa il PDF originale in qualità piena.'
     },
@@ -49,6 +59,16 @@
       ecoSmart: 'Smart: codes protected at 100%, recommended {n}%.',
       ecoNoCodes: 'No codes detected: codes get lightened too, below 70% they may not scan.',
       ecoCodesRisk: 'Warning: without Smart, barcodes and QR codes are lightened too; below 70% scanners may fail to read them.',
+      addPdf: '+ Add PDF', removePdf: 'Remove this PDF',
+      paper: 'Print format', paperOriginal: 'Original', paperA4: 'A4, several labels per sheet',
+      paperLetter: 'Letter, several labels per sheet', paper10x15: '10×15 cm, thermal printer', paper4x6: '4×6″, thermal printer',
+      compact: 'Shrink down to 90% to save sheets',
+      sheetInfo: 'Labels: {l} · Sheets: {s} · Scale: {p}.', sheetMin: 'at least {n}%',
+      sheetSmall: 'Label much smaller than the original: try scanning the codes with your phone before shipping.',
+      ecoThermal: 'Thermal printers use no ink and cannot print grey: black stays at 100% here.',
+      askAdd: 'Some labels are already open. What should happen to the new PDF?', askReplace: 'Replace', askAppend: 'Add',
+      encrypted: 'One PDF is protected and cannot be rearranged: open it on its own and use the “Original” format.',
+      labels: 'labels',
       noPages: 'No pages included.', error: 'Error: {e}',
       printNote: 'Use the app’s “Print” button: it prints the original PDF at full quality.'
     }
@@ -63,15 +83,24 @@
 
   const state = {
     lang: (navigator.language || 'it').toLowerCase().startsWith('it') ? 'it' : 'en',
-    file: null, bytes: null, pdf: null,
-    pages: [],   // {vp1, keeps:[], whites:[], include, detect, status}
+    docs: [],    // {name, bytes, pdf}
+    pages: [],   // all pages of all documents: {doc, num, vp1, keeps:[], whites:[], include, detect, status}
     cur: 0, sel: null, preview: false, busy: false,
+    layout: { paper: 'original', compact: true },
     ink: { level: 1, smart: false }   // level 0..1: 1 = unchanged, 0 = blank page
   };
   try {
     const saved = JSON.parse(localStorage.getItem('tonerSaver.ink') || 'null');
     if (saved && typeof saved.level === 'number') state.ink = { level: Math.min(1, Math.max(0, saved.level)), smart: !!saved.smart };
   } catch (e) { /* storage unavailable */ }
+  try {
+    const saved = JSON.parse(localStorage.getItem('tonerSaver.layout') || 'null');
+    if (saved && (saved.paper === 'original' || LabelLayout.PAPERS[saved.paper])) state.layout = { paper: saved.paper, compact: saved.compact !== false };
+  } catch (e) { /* storage unavailable */ }
+  function saveLayout() { try { localStorage.setItem('tonerSaver.layout', JSON.stringify(state.layout)); } catch (e) { /* ignore */ } }
+  const paper = () => LabelLayout.PAPERS[state.layout.paper] || null;   // null = original pages
+  /** Ink level actually printed: thermal printers cannot render grey. */
+  const inkNow = () => paper() && paper().thermal ? 1 : state.ink.level;
   function saveInk() { try { localStorage.setItem('tonerSaver.ink', JSON.stringify(state.ink)); } catch (e) { /* ignore */ } }
 
   function t(key, vars) {
@@ -84,8 +113,8 @@
     document.documentElement.lang = state.lang;
     document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
     document.querySelectorAll('.lang-btn').forEach(b => b.classList.toggle('active', b.dataset.lang === state.lang));
-    if (state.pdf) { renderZones(); updatePager(); showPageStatus(); }
-    updateEco();
+    if (state.docs.length) { renderZones(); updatePager(); showPageStatus(); }
+    updateEco(); updateLayout();
   }
 
   function setStatus(msg, cls, node) {
@@ -108,56 +137,98 @@
       : 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   })();
 
-  async function loadFile(file) {
-    if (!file) return;
-    setStatus(t('loading'));
-    await loadBytes(new Uint8Array(await file.arrayBuffer()), file.name);
-  }
+  const errorText = e => e && e.code === 'encrypted' ? t('encrypted') : t('error', { e: e && e.message || e });
 
-  async function loadBytes(bytes, name) {
-    const file = { name: name || 'etichetta.pdf' };
+  async function loadFiles(files, append) {
+    const list = [...files];
+    if (!list.length) return;
+    setStatus(t('loading'));
     try {
-      setBusy(true);
-      setStatus(t('loading'));
-      if (state.pdf) state.pdf.destroy();
-      // PDF.js takes ownership of (detaches) the buffer it receives: give it a copy.
-      const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
-      state.file = file; state.bytes = bytes; state.pdf = pdf; state.cur = 0; state.sel = null;
-      state.pages = [];
-      for (let i = 1; i <= pdf.numPages; i++) {
-        const page = await pdf.getPage(i);
-        state.pages.push({ vp1: page.getViewport({ scale: 1 }), keeps: [], whites: [], include: true, detect: null, status: null });
-      }
-      $('drop-zone').hidden = true; $('drop-zone').style.display = 'none';
-      $('toolbar').hidden = false; $('eco').hidden = false; $('stage-wrap').hidden = false; $('hint').hidden = false;
-      await showPage(0);
-      await detectAll();
+      const items = [];
+      for (const f of list) items.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+      await loadDocs(items, append);
     } catch (e) {
-      console.error(e);
-      setStatus(t('error', { e: e.message || e }), 'warn');
-    } finally {
-      setBusy(false);
+      console.error(e); setStatus(errorText(e), 'warn');
     }
   }
 
-  async function detectAll() {
-    for (let i = 0; i < state.pages.length; i++) {
+  /** For PDFs that arrive by drop or from Android: ask before touching the open ones. Null = cancelled. */
+  function askAppend() {
+    if (!state.docs.length) return Promise.resolve(false);
+    const dlg = $('ask-add');
+    if (dlg.open) return Promise.resolve(null);
+    dlg.returnValue = '';
+    dlg.showModal();
+    return new Promise(done => dlg.addEventListener('close', () =>
+      done(dlg.returnValue ? dlg.returnValue === 'add' : null), { once: true }));
+  }
+
+  /** @param {Array<{name, bytes}>} items */
+  async function loadDocs(items, append) {
+    if (state.busy) return;
+    const opened = [];
+    try {
+      setBusy(true);
+      setStatus(t('loading'));
+      const pages = [];
+      for (const it of items) {
+        // PDF.js takes ownership of (detaches) the buffer it receives: give it a copy.
+        const doc = { name: it.name || 'etichetta.pdf', bytes: it.bytes, pdf: await pdfjsLib.getDocument({ data: it.bytes.slice() }).promise };
+        opened.push(doc);
+        for (let i = 1; i <= doc.pdf.numPages; i++) {
+          const page = await doc.pdf.getPage(i);
+          pages.push({ doc, num: i, vp1: page.getViewport({ scale: 1 }), keeps: [], whites: [], include: true, detect: null, status: null });
+        }
+      }
+      // everything opened fine: only now replace what was there
+      if (!append) { state.docs.forEach(d => d.pdf.destroy()); state.docs = []; state.pages = []; }
+      const from = state.pages.length;
+      state.docs.push(...opened.splice(0)); state.pages.push(...pages); state.sel = null;
+      $('drop-zone').hidden = true;
+      for (const id of ['toolbar', 'eco', 'layout', 'stage-wrap', 'hint']) $(id).hidden = false;
+      await showPage(from);
+      await detectFrom(from);
+    } catch (e) {
+      console.error(e);
+      opened.forEach(d => d.pdf.destroy());
+      setStatus(errorText(e), 'warn');
+    } finally {
+      setBusy(false);
+      updateLayout();
+    }
+  }
+
+  async function removeDoc(doc) {
+    if (state.busy || state.docs.length < 2) return;
+    try {
+      setBusy(true);
+      state.docs = state.docs.filter(d => d !== doc);
+      state.pages = state.pages.filter(p => p.doc !== doc);
+      if (state.ink.smart) state.ink.level = smartLevel();
+      await showPage(Math.min(state.cur, state.pages.length - 1));
+      doc.pdf.destroy();
+    } finally { setBusy(false); updateLayout(); }
+  }
+
+  async function detectFrom(from) {
+    const added = state.pages.slice(from);
+    for (let i = from; i < state.pages.length; i++) {
       setStatus(t('analyzing', { n: i + 1 }));
       await detectPage(i, false);
     }
     // Pages with no label at all, in a document where other pages do have one,
     // are usually instruction sheets: leave them out of the print by default.
-    const any = state.pages.some(p => p.detect && p.detect.method !== 'none');
-    state.pages.forEach(p => {
-      if (any && p.detect && p.detect.method === 'none') { p.include = false; p.status = 'skipped'; }
+    added.forEach(p => {
+      const any = added.some(q => q.doc === p.doc && q.detect.method !== 'none');
+      if (any && p.detect.method === 'none') { p.include = false; p.status = 'skipped'; }
     });
     if (state.ink.smart) state.ink.level = smartLevel();
-    const first = state.pages.findIndex(p => p.include);
-    await showPage(first >= 0 ? first : 0);
+    const first = added.findIndex(p => p.include);
+    await showPage(from + Math.max(0, first));
   }
 
   async function detectPage(i, refresh = true) {
-    const page = await state.pdf.getPage(i + 1);
+    const page = await state.pages[i].doc.pdf.getPage(state.pages[i].num);
     const res = await LabelDetect.analyzePage(page);
     const p = state.pages[i];
     p.detect = res;
@@ -206,7 +277,7 @@
 
   function renderVeil() {
     const p = curPage();
-    const L = state.ink.level;
+    const L = inkNow();
     const veil = $('veil');
     if (!p || L >= 1 || !p.include) { veil.setAttribute('d', ''); return; }
     const rects = LabelExport.lightenRects(p.keeps, protectFor(state.cur));
@@ -243,29 +314,33 @@
       const x = (i + 0.5) / GW, y = (j + 0.5) / GH;
       if (p.keeps.length && !inside(p.keeps, x, y)) continue;
       if (inside(p.whites, x, y)) continue;
-      printed += inside(prot, x, y) ? v : v * state.ink.level;
+      printed += inside(prot, x, y) ? v : v * inkNow();
     }
     return total ? Math.max(0, Math.round(100 * (1 - printed / total))) : 0;
   }
 
   function updateEco() {
-    const pct = Math.round(state.ink.level * 100);
+    const L = inkNow(), thermal = !!(paper() && paper().thermal);
+    const pct = Math.round(L * 100);
+    $('ink-range').disabled = $('chk-smart').disabled = thermal;
     $('ink-range').value = pct;
     $('ink-val').textContent = pct + '%';
     $('chk-smart').checked = state.ink.smart;
     $('chk-smart').parentElement.title = t('smartTip');
-    if (!state.pdf) return;
+    if (!state.docs.length) return;
     renderVeil();
+    scheduleSheets();
     const parts = [];
     const sv = estimateSaving();
-    if (sv !== null) parts.push(t('ecoSaving', { n: sv }));
+    if (sv !== null && !thermal) parts.push(t('ecoSaving', { n: sv }));
     const p = curPage();
     const hasCodes = p && p.detect && p.detect.codes.length;
-    if (state.ink.smart && protectFor(state.cur).length) parts.push(t('ecoSmart', { n: Math.round(smartLevel() * 100) }));
-    else if (state.ink.level < 0.7 && state.ink.smart) parts.push(t('ecoNoCodes'));
-    else if (state.ink.level < 0.7 && hasCodes) parts.push(t('ecoCodesRisk'));
+    if (thermal) parts.push(t('ecoThermal'));
+    else if (state.ink.smart && protectFor(state.cur).length) parts.push(t('ecoSmart', { n: Math.round(smartLevel() * 100) }));
+    else if (L < 0.7 && state.ink.smart) parts.push(t('ecoNoCodes'));
+    else if (L < 0.7 && hasCodes) parts.push(t('ecoCodesRisk'));
     $('eco-info').innerHTML = parts.join(' ');
-    $('eco-info').classList.toggle('warn', state.ink.level < 0.7 && !(state.ink.smart && protectFor(state.cur).length));
+    $('eco-info').classList.toggle('warn', L < 0.7 && !(state.ink.smart && protectFor(state.cur).length));
   }
 
   function showPageStatus() {
@@ -301,7 +376,7 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const targetW = Math.min(2600, Math.round(cssW * dpr));
     if (!force && Math.abs(targetW - renderedW) < 40) return;
-    const page = await state.pdf.getPage(state.cur + 1);
+    const page = await curPage().doc.pdf.getPage(curPage().num);
     const vp1 = page.getViewport({ scale: 1 });
     const vp = page.getViewport({ scale: targetW / vp1.width });
     if (renderTask) { try { renderTask.cancel(); } catch (e) { /* ignore */ } }
@@ -321,7 +396,7 @@
 
   let resizeTimer = null;
   window.addEventListener('resize', () => {
-    if (!state.pdf) return;
+    if (!state.docs.length) return;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => renderPreview(false), 200);
   });
@@ -515,7 +590,9 @@
   function updatePager() {
     const n = state.pages.length;
     $('pager').hidden = n <= 1 && curPage().include;
-    $('pg-label').textContent = t('page', { n: state.cur + 1, t: n });
+    const many = state.docs.length > 1;
+    $('pg-label').textContent = t('page', { n: state.cur + 1, t: n }) + (many ? ' · ' + curPage().doc.name : '');
+    $('pg-remove').hidden = !many;
     $('pg-prev').disabled = state.cur === 0;
     $('pg-next').disabled = state.cur >= n - 1;
     $('pg-include').checked = curPage().include;
@@ -524,6 +601,7 @@
 
   $('pg-prev').addEventListener('click', () => state.cur > 0 && showPage(state.cur - 1));
   $('pg-next').addEventListener('click', () => state.cur < state.pages.length - 1 && showPage(state.cur + 1));
+  $('pg-remove').addEventListener('click', () => removeDoc(curPage().doc));
   $('pg-include').addEventListener('change', e => {
     curPage().include = e.target.checked;
     if (curPage().status === 'skipped' && e.target.checked) curPage().status = 'notFound';
@@ -534,13 +612,90 @@
   async function buildOutput() {
     if (!state.pages.some(p => p.include)) { setStatus(t('noPages'), 'warn'); return null; }
     setStatus(t('building'));
-    const out = await LabelExport.buildPdf(state.bytes, state.pages, { level: state.ink.level, protect: protectFor });
+    const out = await buildBytes();
     showPageStatus();
-    return new Blob([out], { type: 'application/pdf' });
+    return new Blob([out.bytes], { type: 'application/pdf' });
+  }
+
+  /** @returns {Promise<{bytes, labels?, sheets?, minScale?}>} the PDF to print, in the chosen format */
+  async function buildBytes() {
+    const done = [];
+    for (const doc of state.docs) {
+      const pages = state.pages.filter(p => p.doc === doc);
+      if (!pages.some(p => p.include)) continue;
+      const bytes = await LabelExport.buildPdf(doc.bytes, pages,
+        { level: inkNow(), protect: i => protectFor(state.pages.indexOf(pages[i])) });
+      done.push({ bytes, pages: pages.filter(p => p.include) });
+    }
+    if (!paper()) return { bytes: await LabelLayout.merge(done.map(d => d.bytes)) };
+    return LabelLayout.compose(done, state.layout.paper, state.layout.compact);
+  }
+
+  // ---------------------------------------------------------------- sheet preview
+  const MAX_THUMBS = 12;
+  let sheetTimer = null, sheetRun = 0, sheetKey = '', sheetRes = null;
+
+  function updateLayout() {
+    $('sel-paper').value = state.layout.paper;
+    $('chk-compact').checked = state.layout.compact;
+    $('compact-wrap').hidden = !paper() || !!paper().thermal;
+    showSheetInfo();
+    scheduleSheets();
+  }
+
+  function showSheetInfo() {
+    const r = paper() && sheetRes, el = $('layout-info');
+    el.textContent = '';
+    el.classList.remove('warn');
+    if (!r) return;
+    if (r.error) { el.textContent = errorText(r.error); el.classList.add('warn'); return; }
+    const pct = Math.floor(r.minScale * 100 + 0.1);
+    el.textContent = t('sheetInfo', { l: r.labels, s: r.sheets, p: pct < 100 ? t('sheetMin', { n: pct }) : '100%' });
+    if (pct < 80) { el.textContent += ' ' + t('sheetSmall'); el.classList.add('warn'); }
+  }
+
+  function scheduleSheets() {
+    clearTimeout(sheetTimer);
+    if (state.busy || !state.docs.length) return;   // updateLayout() runs again when loading ends
+    sheetTimer = setTimeout(refreshSheets, 250);
+  }
+
+  async function refreshSheets() {
+    const key = JSON.stringify([state.layout, inkNow(), state.ink.smart,
+      state.pages.map(p => [state.docs.indexOf(p.doc), p.doc.name, p.doc.bytes.length, p.num, p.include, p.keeps, p.whites])]);
+    if (key === sheetKey) return;
+    sheetKey = key;
+    const run = ++sheetRun, box = $('sheets');
+    if (!paper() || !state.pages.some(p => p.include)) {
+      sheetRes = null; box.textContent = ''; box.hidden = true; showSheetInfo(); return;
+    }
+    let pdf = null;
+    try {
+      const res = await buildBytes();
+      const thumbs = [];
+      pdf = await pdfjsLib.getDocument({ data: res.bytes }).promise;
+      for (let i = 1; i <= Math.min(pdf.numPages, MAX_THUMBS); i++) {
+        if (run !== sheetRun) return;
+        const page = await pdf.getPage(i);
+        const c = document.createElement('canvas');
+        const vp = page.getViewport({ scale: 170 * Math.min(window.devicePixelRatio || 1, 3) / page.getViewport({ scale: 1 }).width });
+        c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        thumbs.push(c);
+      }
+      if (run !== sheetRun) return;
+      sheetRes = { labels: res.labels, sheets: res.sheets, minScale: res.minScale };
+      box.replaceChildren(...thumbs); box.hidden = false;
+    } catch (e) {
+      if (run !== sheetRun) return;
+      console.error(e);
+      sheetRes = { error: e }; box.textContent = ''; box.hidden = true;
+    } finally { if (pdf) pdf.destroy(); }
+    showSheetInfo();
   }
 
   function outName() {
-    const base = (state.file && state.file.name || 'etichetta.pdf').replace(/\.pdf$/i, '');
+    const base = state.docs.length === 1 ? state.docs[0].name.replace(/\.pdf$/i, '') : t('labels') + '-' + state.docs.length;
     return base + '_toner-saver.pdf';
   }
 
@@ -556,9 +711,13 @@
       setBusy(true);
       const blob = await buildOutput();
       if (!blob) return;
-      NATIVE[fn](await blobToBase64(blob), outName());
+      const data = await blobToBase64(blob);
+      if (fn === 'printPdf' && paper() && NATIVE.printPdfSized) {
+        const mils = pt => Math.round(pt / 72 * 1000);
+        NATIVE.printPdfSized(data, outName(), state.layout.paper, mils(paper().w), mils(paper().h));
+      } else NATIVE[fn](data, outName());
     } catch (e) {
-      console.error(e); setStatus(t('error', { e: e.message || e }), 'warn');
+      console.error(e); setStatus(errorText(e), 'warn');
     } finally { setBusy(false); }
   }
 
@@ -571,7 +730,7 @@
       const f = new File([blob], outName(), { type: 'application/pdf' });
       await navigator.share({ files: [f], title: outName() });
     } catch (e) {
-      if (e && e.name !== 'AbortError') { console.error(e); setStatus(t('error', { e: e.message || e }), 'warn'); }
+      if (e && e.name !== 'AbortError') { console.error(e); setStatus(errorText(e), 'warn'); }
     } finally { setBusy(false); }
   }
 
@@ -587,7 +746,7 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e) {
-      console.error(e); setStatus(t('error', { e: e.message || e }), 'warn');
+      console.error(e); setStatus(errorText(e), 'warn');
     } finally { setBusy(false); }
   }
 
@@ -621,30 +780,36 @@
       document.body.appendChild(frame);
     } catch (e) {
       if (win) win.close();
-      console.error(e); setStatus(t('error', { e: e.message || e }), 'warn');
+      console.error(e); setStatus(errorText(e), 'warn');
     } finally { setBusy(false); }
   }
 
   // ---------------------------------------------------------------- wiring
   document.querySelectorAll('.lang-btn').forEach(b => b.addEventListener('click', () => { state.lang = b.dataset.lang; applyLang(); }));
-  $('file-input').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
-  $('file-input-dz').addEventListener('change', e => { loadFile(e.target.files[0]); e.target.value = ''; });
+  for (const [id, append] of [['file-input', false], ['file-input-dz', false], ['file-input-add', true]]) {
+    // copy the list: clearing the input empties it
+    $(id).addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; loadFiles(files, append); });
+  }
+  $('sel-paper').addEventListener('change', e => { state.layout.paper = e.target.value; saveLayout(); updateEco(); updateLayout(); });
+  $('chk-compact').addEventListener('change', e => { state.layout.compact = e.target.checked; saveLayout(); updateLayout(); });
   const dz = $('drop-zone');
   dz.addEventListener('click', () => $('file-input-dz').click());
   dz.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file-input-dz').click(); } });
   ['dragover', 'dragenter'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag-over'); }));
   document.addEventListener('dragleave', e => { if (!e.relatedTarget) dz.classList.remove('drag-over'); });
-  document.addEventListener('drop', e => {
+  document.addEventListener('drop', async e => {
     e.preventDefault(); dz.classList.remove('drag-over');
-    const f = e.dataTransfer && e.dataTransfer.files[0];
-    if (f) loadFile(f);
+    const files = e.dataTransfer ? [...e.dataTransfer.files] : [];
+    if (!files.length || state.busy) return;
+    const append = await askAppend();
+    if (append !== null) loadFiles(files, append);
   });
 
   $('btn-detect').addEventListener('click', async () => {
-    if (!state.pdf) return;
+    if (!state.docs.length) return;
     try { setBusy(true); setStatus(t('analyzing', { n: state.cur + 1 })); await detectPage(state.cur); }
-    catch (e) { console.error(e); setStatus(t('error', { e: e.message || e }), 'warn'); }
-    finally { setBusy(false); }
+    catch (e) { console.error(e); setStatus(errorText(e), 'warn'); }
+    finally { setBusy(false); scheduleSheets(); }
   });
   $('btn-add-keep').addEventListener('click', () => addZone('keep', { x: 0.1, y: 0.1, w: 0.8, h: 0.4 }));
   $('btn-add-white').addEventListener('click', () => addZone('white', { x: 0.3, y: 0.3, w: 0.4, h: 0.15 }));
@@ -686,16 +851,28 @@
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
-  function takeNativePdf() {
-    if (!NATIVE || !NATIVE.takePendingPdf) return;
-    const raw = NATIVE.takePendingPdf();
-    if (!raw) return;
-    const { name, data } = JSON.parse(raw);
-    loadBytes(base64ToBytes(data), name);
+  let taking = false;
+  async function takeNativePdf() {
+    if (!NATIVE || !NATIVE.takePendingPdf || taking) return;
+    taking = true;
+    try {
+      for (;;) {
+        // wait for a load in progress, then collect everything that has been shared
+        while (state.busy) await new Promise(r => setTimeout(r, 100));
+        const items = [];
+        for (let raw; (raw = NATIVE.takePendingPdf());) {
+          const { name, data } = JSON.parse(raw);
+          items.push({ name, bytes: base64ToBytes(data) });
+        }
+        if (!items.length) return;
+        const append = await askAppend();
+        if (append !== null) await loadDocs(items, append);
+      }
+    } finally { taking = false; }
   }
   window.__tonerSaverNativePdf = takeNativePdf;
   document.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && state.pdf) { e.preventDefault(); print(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && state.docs.length) { e.preventDefault(); print(); }
   });
   document.addEventListener('pointerdown', e => {
     if (state.sel && !e.target.closest('.zone') && !e.target.closest('.toolbar')) { state.sel = null; renderZones(); }
@@ -703,5 +880,5 @@
 
   applyLang();
   takeNativePdf();
-  window.__tonerSaver = { state, loadFile, loadBytes, detectPage, buildOutput }; // used by automated tests
+  window.__tonerSaver = { state, loadFiles, loadDocs, detectPage, buildOutput }; // used by automated tests
 })();

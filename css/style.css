@@ -21,7 +21,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fo
 .lang-btn.active { background: #e3edff; color: #1747a6; border-color: #a9c4f5; }
 
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
-.btn[hidden], .eco[hidden], .toolbar[hidden], .pager[hidden], #stage-wrap[hidden], .hint[hidden] { display: none; }
+[hidden] { display: none !important; }
 .spacer { flex: 1; }
 .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; font: inherit; font-size: 13px; font-weight: 550; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); cursor: pointer; user-select: none; min-height: 34px; }
 .btn:hover { background: #f0f0ec; }
@@ -48,12 +48,23 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fo
 .eco-slider output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
 .eco-info { flex-basis: 100%; font-size: 12.5px; color: var(--muted); }
 .eco-info b { color: var(--keep); font-weight: 600; }
+.layout { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 12px; margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.layout-pick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); max-width: 100%; }
+.layout-pick select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; min-height: 34px; max-width: 100%; }
+#sheets { flex-basis: 100%; min-width: 0; display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 8px; }
+#sheets canvas { flex: none; width: 170px; height: auto; background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.eco-slider:has(input:disabled), .eco-smart:has(input:disabled) { opacity: .5; }
+#ask-add { margin: auto; max-width: min(360px, 90vw); padding: 20px; border: 0; border-radius: 14px; }
+#ask-add::backdrop { background: rgba(0,0,0,.4); }
+#ask-add form { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 #veil { pointer-events: none; }
 .status { font-size: 13px; color: var(--muted); min-height: 20px; margin: 4px 0 8px; }
+#pg-label { overflow-wrap: anywhere; }
 .status.warn, .eco-info.warn { color: #9a4a00; }
 .status.ok { color: var(--keep); }
 
-.pager { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; }
+.btn.small-text { padding: 3px 10px; min-height: 28px; font-size: 12.5px; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; }
 
 #stage { position: relative; width: 100%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 4px 18px rgba(0,0,0,.06); border-radius: 4px; touch-action: pan-y pinch-zoom; }
 #pdf-canvas { display: block; width: 100%; height: auto; border-radius: 4px; }

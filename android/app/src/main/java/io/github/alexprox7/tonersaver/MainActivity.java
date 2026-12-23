@@ -2,6 +2,7 @@ package io.github.alexprox7.tonersaver;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -42,6 +43,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Hosts the Toner Saver web app (bundled in assets/www) in a WebView and adds
@@ -56,7 +60,7 @@ public class MainActivity extends Activity {
     private static final int REQ_PICK = 2;
 
     private WebView web;
-    private String pendingPdfJson;          // {name, data(base64)} waiting for the page
+    private final ArrayDeque<String> pendingPdfs = new ArrayDeque<>();   // {name, data(base64)} waiting for the page
     private byte[] pendingSave;             // bytes waiting for the "save as" location
     private ValueCallback<Uri[]> fileChooserCallback;
 
@@ -101,6 +105,7 @@ public class MainActivity extends Activity {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("application/pdf");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 try {
                     startActivityForResult(i, REQ_PICK);
                 } catch (ActivityNotFoundException e) {
@@ -156,28 +161,38 @@ public class MainActivity extends Activity {
 
     private void handleIntent(Intent intent) {
         if (intent == null) return;
-        Uri uri = null;
+        final List<Uri> uris = new ArrayList<>();
         if (Intent.ACTION_SEND.equals(intent.getAction())) {
-            uri = Build.VERSION.SDK_INT >= 33
+            Uri uri = Build.VERSION.SDK_INT >= 33
                     ? intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class)
                     : intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (uri != null) uris.add(uri);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+            ArrayList<Uri> list = Build.VERSION.SDK_INT >= 33
+                    ? intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class)
+                    : intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (list != null) for (Uri u : list) if (u != null) uris.add(u);
         } else if (Intent.ACTION_VIEW.equals(intent.getAction())) {
-            uri = intent.getData();
+            if (intent.getData() != null) uris.add(intent.getData());
         }
-        if (uri == null) return;
-        final Uri src = uri;
+        if (uris.isEmpty()) return;
         new Thread(() -> {
-            try {
-                byte[] bytes = readAll(getContentResolver().openInputStream(src));
-                JSONObject o = new JSONObject();
-                o.put("name", displayName(src));
-                o.put("data", Base64.encodeToString(bytes, Base64.NO_WRAP));
-                synchronized (MainActivity.this) { pendingPdfJson = o.toString(); }
-                runOnUiThread(() -> web.evaluateJavascript(
-                        "window.__tonerSaverNativePdf && window.__tonerSaverNativePdf()", null));
-            } catch (Exception e) {
-                runOnUiThread(() -> toast(getString(R.string.open_failed)));
+            // hand them over together, so the page asks "add or replace" only once
+            List<String> ready = new ArrayList<>();
+            for (Uri src : uris) {
+                try {
+                    byte[] bytes = readAll(getContentResolver().openInputStream(src));
+                    JSONObject o = new JSONObject();
+                    o.put("name", displayName(src));
+                    o.put("data", Base64.encodeToString(bytes, Base64.NO_WRAP));
+                    ready.add(o.toString());
+                } catch (Exception e) {
+                    runOnUiThread(() -> toast(getString(R.string.open_failed)));
+                }
             }
+            synchronized (pendingPdfs) { pendingPdfs.addAll(ready); }
+            runOnUiThread(() -> web.evaluateJavascript(
+                    "window.__tonerSaverNativePdf && window.__tonerSaverNativePdf()", null));
         }).start();
     }
 
@@ -208,8 +223,13 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_PICK) {
             if (fileChooserCallback != null) {
-                Uri u = (resultCode == RESULT_OK && data != null) ? data.getData() : null;
-                fileChooserCallback.onReceiveValue(u != null ? new Uri[]{u} : null);
+                List<Uri> picked = new ArrayList<>();
+                if (resultCode == RESULT_OK && data != null) {
+                    ClipData clip = data.getClipData();
+                    if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) picked.add(clip.getItemAt(i).getUri());
+                    else if (data.getData() != null) picked.add(data.getData());
+                }
+                fileChooserCallback.onReceiveValue(picked.isEmpty() ? null : picked.toArray(new Uri[0]));
                 fileChooserCallback = null;
             }
         } else if (requestCode == REQ_SAVE) {
@@ -254,9 +274,8 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String takePendingPdf() {
-            synchronized (MainActivity.this) {
-                String s = pendingPdfJson;
-                pendingPdfJson = null;
+            synchronized (pendingPdfs) {
+                String s = pendingPdfs.poll();
                 return s == null ? "" : s;
             }
         }
@@ -295,13 +314,31 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void printPdf(String base64, String name) {
+            print(base64, name, null);
+        }
+
+        /** Same, with the paper size of the chosen format preselected (sizes in 1/1000 inch). */
+        @JavascriptInterface
+        public void printPdfSized(String base64, String name, String paper, int widthMils, int heightMils) {
+            PrintAttributes.MediaSize size;
+            switch (paper) {
+                case "a4": size = PrintAttributes.MediaSize.ISO_A4; break;
+                case "letter": size = PrintAttributes.MediaSize.NA_LETTER; break;
+                case "4x6": size = PrintAttributes.MediaSize.NA_INDEX_4X6; break;
+                default: size = new PrintAttributes.MediaSize("TONERSAVER_" + paper, paper + " cm", widthMils, heightMils);
+            }
+            print(base64, name, size);
+        }
+
+        private void print(String base64, String name, PrintAttributes.MediaSize size) {
             final byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
             runOnUiThread(() -> {
                 try {
                     File f = writeCache(bytes, name);
                     PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
-                    pm.print(safeName(name), new PdfPrintAdapter(f, safeName(name)),
-                            new PrintAttributes.Builder().build());
+                    PrintAttributes.Builder attrs = new PrintAttributes.Builder();
+                    if (size != null) attrs.setMediaSize(size);
+                    pm.print(safeName(name), new PdfPrintAdapter(f, safeName(name)), attrs.build());
                 } catch (Exception e) {
                     toast(getString(R.string.save_failed));
                 }

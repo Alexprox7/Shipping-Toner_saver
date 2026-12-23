@@ -290,7 +290,10 @@
           long >= 12 * mm && short >= 4 * mm && fill >= 0.6 && dens >= 0.2 && dens <= 0.85) {
         codes.push({ type: '1d', b });
       } else if (aniso > 0.5 && aniso < 2 && bw(b) >= 7 * mm && bh(b) >= 7 * mm &&
-                 bw(b) / bh(b) > 0.6 && bw(b) / bh(b) < 1.67 && fill >= 0.75 &&
+                 bw(b) / bh(b) > 0.6 && bw(b) / bh(b) < 1.67 &&
+                 // the outer cells are partly empty when the code is off the analysis grid:
+                 // accept a lower fill if the shape is close to a square
+                 (fill >= 0.75 || fill >= 0.65 && short / long >= 0.85) &&
                  dens >= 0.38 && dens <= 0.75 && textual < 0.3) {
         codes.push({ type: '2d', b });
       }
@@ -548,7 +551,11 @@
     }
 
     const margin = 1.5 * mm;
-    let regions = seeds.map(S => regionFor(S, ctx)).map(r => ({ ...r, b: clip(grow(r.b, margin), page_) }));
+    // A page already the size of a label (10x15 cm, 4x6", 4x8") is the label: keep it whole.
+    const labelPage = Math.min(W, H) <= 120 * mm && Math.max(W, H) <= 210 * mm;
+    let regions = labelPage && seeds.length
+      ? [{ b: page_, kind: 'page' }]
+      : seeds.map(S => regionFor(S, ctx)).map(r => ({ ...r, b: clip(grow(r.b, margin), page_) }));
     // merge overlapping regions
     for (let i = 0; i < regions.length; i++) for (let j = i + 1; j < regions.length; j++) {
       if (area(inter(regions[i].b, regions[j].b)) > 0) {

@@ -19,7 +19,11 @@
   <div class="toolbar" id="toolbar" hidden>
     <label class="btn">
       <span data-t="upload">Carica PDF</span>
-      <input type="file" accept="application/pdf,.pdf" id="file-input" hidden>
+      <input type="file" accept="application/pdf,.pdf" id="file-input" multiple hidden>
+    </label>
+    <label class="btn">
+      <span data-t="addPdf">+ Aggiungi PDF</span>
+      <input type="file" accept="application/pdf,.pdf" id="file-input-add" multiple hidden>
     </label>
     <button class="btn" id="btn-detect" data-t="detect">Rileva etichetta</button>
     <button class="btn" id="btn-add-keep" data-t="addKeep">+ Area da tenere</button>
@@ -46,11 +50,27 @@
     <span id="eco-info" class="eco-info"></span>
   </div>
 
+  <div class="layout" id="layout" hidden>
+    <label class="layout-pick">
+      <span data-t="paper">Formato di stampa</span>
+      <select id="sel-paper">
+        <option value="original" data-t="paperOriginal">Originale</option>
+        <option value="a4" data-t="paperA4">A4, più etichette per foglio</option>
+        <option value="letter" data-t="paperLetter">Letter, più etichette per foglio</option>
+        <option value="10x15" data-t="paper10x15">10×15 cm, stampante termica</option>
+        <option value="4x6" data-t="paper4x6">4×6″, stampante termica</option>
+      </select>
+    </label>
+    <label class="toggle" id="compact-wrap" hidden><input type="checkbox" id="chk-compact"> <span data-t="compact">Riduci fino al 90% per risparmiare fogli</span></label>
+    <span id="layout-info" class="eco-info" aria-live="polite"></span>
+    <div id="sheets" hidden></div>
+  </div>
+
   <div id="drop-zone" tabindex="0" role="button">
     <div class="dz-icon" aria-hidden="true">📄</div>
     <p class="dz-main" data-t="drop">Trascina qui il PDF dell'etichetta</p>
     <p class="dz-sub" data-t="drop2">oppure tocca per selezionarlo</p>
-    <input type="file" accept="application/pdf,.pdf" id="file-input-dz" hidden>
+    <input type="file" accept="application/pdf,.pdf" id="file-input-dz" multiple hidden>
   </div>
 
   <div id="status" class="status" aria-live="polite"></div>
@@ -59,6 +79,7 @@
     <button class="btn small" id="pg-prev" aria-label="prev">‹</button>
     <span id="pg-label"></span>
     <button class="btn small" id="pg-next" aria-label="next">›</button>
+    <button class="btn small-text" id="pg-remove" data-t="removePdf" hidden>Rimuovi questo PDF</button>
     <label class="toggle"><input type="checkbox" id="pg-include"> <span data-t="includePage">Includi questa pagina</span></label>
   </div>
 
@@ -84,12 +105,21 @@
   <p id="hint" class="hint" hidden data-t="hint"></p>
 </div>
 
+<dialog id="ask-add">
+  <p data-t="askAdd">Ci sono già etichette aperte. Cosa vuoi fare con il nuovo PDF?</p>
+  <form method="dialog">
+    <button class="btn" value="replace" data-t="askReplace">Sostituisci</button>
+    <button class="btn primary" value="add" data-t="askAppend">Aggiungi</button>
+  </form>
+</dialog>
+
 <div id="print-note" class="print-note" data-t="printNote">Usa il pulsante “Stampa” dell'app: stampa il PDF originale in qualità piena.</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
 <script src="js/detect.js"></script>
 <script src="js/export.js"></script>
+<script src="js/layout.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
